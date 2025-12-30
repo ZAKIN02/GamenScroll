@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pumpkin Catch</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0D1321;
+      overflow: hidden;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      padding: 15px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      color: #fff;
+      font-size: 20px;
+      margin-bottom: 10px;
+    }
+    .score { color: #F59E0B; font-weight: bold; }
+    .lives { color: #EF4444; }
+    canvas {
+      flex: 1;
+      width: 100%;
+      max-width: 400px;
+      background: linear-gradient(to bottom, #1a1035 0%, #2d1b4e 50%, #3d2660 100%);
+      border-radius: 12px;
+      border: 2px solid #2A2F3C;
+    }
+    .start-overlay, .gameover-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(13,19,33,0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      z-index: 100;
+    }
+    .start-overlay h1 { font-size: 32px; margin-bottom: 10px; }
+    .start-overlay p { color: #8B93A8; margin-bottom: 20px; text-align: center; }
+    .gameover-overlay h2 { font-size: 28px; margin-bottom: 10px; }
+    .gameover-overlay .final-score { color: #F59E0B; font-size: 48px; font-weight: bold; }
+    .pumpkin-emoji { font-size: 64px; margin-bottom: 20px; }
+    .btn {
+      padding: 14px 32px;
+      background: #F59E0B;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 18px;
+      cursor: pointer;
+      margin-top: 20px;
+    }
+    .btn:active { background: #D97706; }
+    .hidden { display: none !important; }
+    .pause-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(13,19,33,0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 32px;
+      z-index: 100;
+    }
+    .pause-overlay.visible { display: flex; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="score">Score: <span id="score">0</span></div>
+      <div class="lives">Lives: <span id="lives">3</span></div>
+    </div>
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div class="start-overlay" id="startOverlay">
+    <div class="pumpkin-emoji">🎃</div>
+    <h1>Pumpkin Catch</h1>
+    <p>Tap the falling pumpkins!<br>Don't let them hit the ground!</p>
+    <button class="btn" id="startBtn">Start Game</button>
+  </div>
+
+  <div class="gameover-overlay hidden" id="gameoverOverlay">
+    <div class="pumpkin-emoji">🎃</div>
+    <h2>Game Over</h2>
+    <div class="final-score"><span id="finalScore">0</span></div>
+    <button class="btn" id="retryBtn">Play Again</button>
+  </div>
+
+  <div class="pause-overlay" id="pauseOverlay">PAUSED</div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const finalScoreEl = document.getElementById('finalScore');
+    const startOverlay = document.getElementById('startOverlay');
+    const gameoverOverlay = document.getElementById('gameoverOverlay');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+
+    let score = 0;
+    let lives = 3;
+    let pumpkins = [];
+    let gameRunning = false;
+    let spawnTimer = 0;
+    let difficulty = 1;
+
+    function resize() {
+      const container = canvas.parentElement;
+      canvas.width = Math.min(container.clientWidth - 30, 400);
+      canvas.height = Math.min(window.innerHeight * 0.7, 600);
+    }
+
+    function spawnPumpkin() {
+      const size = 40 + Math.random() * 20;
+      pumpkins.push({
+        x: size + Math.random() * (canvas.width - size * 2),
+        y: -size,
+        size,
+        speed: 2 + Math.random() * difficulty,
+        rotation: Math.random() * Math.PI * 2,
+        rotationSpeed: (Math.random() - 0.5) * 0.1
+      });
+    }
+
+    function drawPumpkin(p) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+
+      // Pumpkin body
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size / 2, p.size / 2.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ridges
+      ctx.strokeStyle = '#EA580C';
+      ctx.lineWidth = 2;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * p.size / 6, -p.size / 2.5);
+        ctx.quadraticCurveTo(i * p.size / 4, 0, i * p.size / 6, p.size / 2.5);
+        ctx.stroke();
+      }
+
+      // Stem
+      ctx.fillStyle = '#15803D';
+      ctx.fillRect(-4, -p.size / 2 - 8, 8, 12);
+
+      // Face
+      ctx.fillStyle = '#FCD34D';
+      // Eyes
+      ctx.beginPath();
+      ctx.moveTo(-p.size / 4 - 5, -p.size / 8);
+      ctx.lineTo(-p.size / 4, -p.size / 5);
+      ctx.lineTo(-p.size / 4 + 5, -p.size / 8);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(p.size / 4 - 5, -p.size / 8);
+      ctx.lineTo(p.size / 4, -p.size / 5);
+      ctx.lineTo(p.size / 4 + 5, -p.size / 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Mouth
+      ctx.beginPath();
+      ctx.moveTo(-p.size / 4, p.size / 6);
+      ctx.lineTo(-p.size / 6, p.size / 4);
+      ctx.lineTo(0, p.size / 6);
+      ctx.lineTo(p.size / 6, p.size / 4);
+      ctx.lineTo(p.size / 4, p.size / 6);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function update() {
+      if (window.GameSDK?.isPaused()) return;
+
+      spawnTimer++;
+      if (spawnTimer > Math.max(60 - difficulty * 5, 20)) {
+        spawnPumpkin();
+        spawnTimer = 0;
+      }
+
+      for (let i = pumpkins.length - 1; i >= 0; i--) {
+        const p = pumpkins[i];
+        p.y += p.speed;
+        p.rotation += p.rotationSpeed;
+
+        if (p.y - p.size > canvas.height) {
+          pumpkins.splice(i, 1);
+          lives--;
+          livesEl.textContent = lives;
+
+          if (lives <= 0) {
+            gameOver();
+            return;
+          }
+        }
+      }
+
+      difficulty = 1 + Math.floor(score / 100) * 0.5;
+    }
+
+    function draw() {
+      // Background gradient
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, '#1a1035');
+      gradient.addColorStop(0.5, '#2d1b4e');
+      gradient.addColorStop(1, '#3d2660');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Stars
+      ctx.fillStyle = '#FFF';
+      for (let i = 0; i < 30; i++) {
+        const x = (i * 137.5) % canvas.width;
+        const y = (i * 73.3) % (canvas.height * 0.6);
+        ctx.beginPath();
+        ctx.arc(x, y, Math.random() * 1.5 + 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Ground
+      ctx.fillStyle = '#1A1D26';
+      ctx.fillRect(0, canvas.height - 20, canvas.width, 20);
+
+      // Pumpkins
+      pumpkins.forEach(drawPumpkin);
+    }
+
+    function gameLoop() {
+      if (gameRunning) {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+      }
+    }
+
+    function handleTap(x, y) {
+      if (!gameRunning || window.GameSDK?.isPaused()) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const canvasX = (x - rect.left) * (canvas.width / rect.width);
+      const canvasY = (y - rect.top) * (canvas.height / rect.height);
+
+      for (let i = pumpkins.length - 1; i >= 0; i--) {
+        const p = pumpkins[i];
+        const dx = canvasX - p.x;
+        const dy = canvasY - p.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance < p.size) {
+          pumpkins.splice(i, 1);
+          score += 10;
+          scoreEl.textContent = score;
+          if (window.GameSDK) window.GameSDK.setScore(score);
+          break;
+        }
+      }
+    }
+
+    function gameOver() {
+      gameRunning = false;
+      finalScoreEl.textContent = score;
+      gameoverOverlay.classList.remove('hidden');
+      if (window.GameSDK) {
+        window.GameSDK.gameOver(score >= 100 ? 'completed' : 'failed', { score, caughtPumpkins: Math.floor(score / 10) });
+      }
+    }
+
+    function startGame() {
+      startOverlay.classList.add('hidden');
+      gameoverOverlay.classList.add('hidden');
+      score = 0;
+      lives = 3;
+      difficulty = 1;
+      pumpkins = [];
+      spawnTimer = 0;
+      scoreEl.textContent = 0;
+      livesEl.textContent = 3;
+      resize();
+      gameRunning = true;
+      if (window.GameSDK) window.GameSDK.setScore(0);
+      gameLoop();
+    }
+
+    // Event listeners
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      handleTap(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+    canvas.addEventListener('click', (e) => {
+      handleTap(e.clientX, e.clientY);
+    });
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('retryBtn').addEventListener('click', startGame);
+
+    // SDK integration
+    window.addEventListener('gamesdk:pause', () => pauseOverlay.classList.add('visible'));
+    window.addEventListener('gamesdk:resume', () => pauseOverlay.classList.remove('visible'));
+    window.addEventListener('resize', resize);
+
+    resize();
+    if (window.GameSDK) window.GameSDK.init();
+  </script>
+</body>
+</html>

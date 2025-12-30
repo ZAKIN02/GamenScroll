@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Pac-Man</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: linear-gradient(135deg, #0a0a12 0%, #1a1a2e 50%, #0d0d1a 100%);
+      overflow: hidden;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .game-container {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    /* Premium HUD */
+    .hud {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 10px) + 10px);
+      left: 15px;
+      right: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 50;
+    }
+
+    .score-panel {
+      background: rgba(255, 255, 0, 0.1);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 0, 0.3);
+      border-radius: 16px;
+      padding: 10px 16px;
+      min-width: 100px;
+    }
+
+    .score-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: rgba(255, 255, 0, 0.7);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .score-value {
+      font-size: clamp(20px, 5vw, 28px);
+      font-weight: 800;
+      color: #FFFF00;
+      text-shadow: 0 0 20px rgba(255, 255, 0, 0.5);
+    }
+
+    .lives-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .lives-row {
+      display: flex;
+      gap: 4px;
+    }
+
+    .life-icon {
+      width: 24px;
+      height: 24px;
+      background: radial-gradient(circle at 30% 30%, #FFFF00, #FFD700);
+      border-radius: 50%;
+      position: relative;
+      box-shadow: 0 0 10px rgba(255, 255, 0, 0.5);
+      transition: all 0.3s ease;
+    }
+
+    .life-icon::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      right: 0;
+      width: 50%;
+      height: 35%;
+      background: linear-gradient(135deg, #0a0a12 0%, #1a1a2e 50%, #0d0d1a 100%);
+      transform-origin: right center;
+      transform: translateY(-50%) rotate(-30deg);
+      border-radius: 0 0 50% 0;
+    }
+
+    .life-icon.lost {
+      opacity: 0.2;
+      filter: grayscale(1);
+    }
+
+    .level-badge {
+      background: rgba(33, 33, 222, 0.3);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(33, 33, 222, 0.5);
+      border-radius: 12px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #6B8CFF;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    /* Canvas wrapper */
+    .canvas-wrapper {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow:
+        0 0 0 3px rgba(33, 33, 222, 0.5),
+        0 0 30px rgba(33, 33, 222, 0.3),
+        0 20px 40px rgba(0, 0, 0, 0.4);
+    }
+
+    canvas {
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Combo display */
+    .combo-display {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    .combo-popup {
+      font-size: clamp(24px, 8vw, 48px);
+      font-weight: 900;
+      color: #00FFFF;
+      text-shadow:
+        0 0 20px #00FFFF,
+        0 0 40px rgba(0, 255, 255, 0.5);
+      animation: comboPop 0.8s ease-out forwards;
+      opacity: 0;
+    }
+
+    @keyframes comboPop {
+      0% { transform: scale(0.5); opacity: 0; }
+      20% { transform: scale(1.3); opacity: 1; }
+      100% { transform: scale(1) translateY(-30px); opacity: 0; }
+    }
+
+    /* D-Pad controls */
+    .controls {
+      position: absolute;
+      bottom: calc(env(safe-area-inset-bottom, 20px) + 20px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: clamp(140px, 35vw, 180px);
+      height: clamp(140px, 35vw, 180px);
+    }
+
+    .dpad {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    .dpad-btn {
+      position: absolute;
+      width: 40%;
+      height: 40%;
+      background: rgba(33, 33, 222, 0.2);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 2px solid rgba(33, 33, 222, 0.4);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 0, 0.8);
+      font-size: 24px;
+      transition: all 0.15s ease;
+    }
+
+    .dpad-btn:active, .dpad-btn.active {
+      background: rgba(255, 255, 0, 0.3);
+      border-color: #FFFF00;
+      transform: scale(0.95);
+      box-shadow: 0 0 20px rgba(255, 255, 0, 0.4);
+    }
+
+    .dpad-up { top: 0; left: 50%; transform: translateX(-50%); }
+    .dpad-down { bottom: 0; left: 50%; transform: translateX(-50%); }
+    .dpad-left { left: 0; top: 50%; transform: translateY(-50%); }
+    .dpad-right { right: 0; top: 50%; transform: translateY(-50%); }
+
+    .dpad-up:active, .dpad-up.active { transform: translateX(-50%) scale(0.95); }
+    .dpad-down:active, .dpad-down.active { transform: translateX(-50%) scale(0.95); }
+    .dpad-left:active, .dpad-left.active { transform: translateY(-50%) scale(0.95); }
+    .dpad-right:active, .dpad-right.active { transform: translateY(-50%) scale(0.95); }
+
+    .dpad-center {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 30%;
+      height: 30%;
+      background: rgba(33, 33, 222, 0.15);
+      border-radius: 50%;
+      border: 2px solid rgba(33, 33, 222, 0.3);
+    }
+
+    /* Swipe zone indicator */
+    .swipe-zone {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    .swipe-indicator {
+      position: absolute;
+      width: 60px;
+      height: 60px;
+      border: 3px solid rgba(255, 255, 0, 0.3);
+      border-radius: 50%;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+
+    .swipe-indicator.visible {
+      opacity: 1;
+      animation: swipeRipple 0.4s ease-out;
+    }
+
+    @keyframes swipeRipple {
+      0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+    }
+
+    .swipe-arrow {
+      position: absolute;
+      width: 40px;
+      height: 40px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s;
+    }
+
+    .swipe-arrow.visible {
+      opacity: 1;
+    }
+
+    .swipe-arrow svg {
+      width: 100%;
+      height: 100%;
+      fill: rgba(255, 255, 0, 0.6);
+      filter: drop-shadow(0 0 10px rgba(255, 255, 0, 0.5));
+    }
+
+    /* Overlays */
+    .overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(10, 10, 18, 0.98);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+      opacity: 1;
+      transition: opacity 0.3s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay-content {
+      text-align: center;
+      max-width: 320px;
+    }
+
+    .game-title {
+      font-size: clamp(36px, 10vw, 56px);
+      font-weight: 900;
+      color: #FFFF00;
+      text-shadow:
+        0 0 30px rgba(255, 255, 0, 0.6),
+        0 0 60px rgba(255, 255, 0, 0.3);
+      margin-bottom: 10px;
+      letter-spacing: -2px;
+    }
+
+    .game-subtitle {
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.6);
+      margin-bottom: 30px;
+      line-height: 1.5;
+    }
+
+    .ghost-parade {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin: 25px 0;
+    }
+
+    .ghost-icon {
+      width: 32px;
+      height: 36px;
+      border-radius: 16px 16px 0 0;
+      position: relative;
+      animation: ghostFloat 1s ease-in-out infinite;
+    }
+
+    .ghost-icon::before,
+    .ghost-icon::after {
+      content: '';
+      position: absolute;
+      top: 8px;
+      width: 8px;
+      height: 8px;
+      background: #FFF;
+      border-radius: 50%;
+    }
+
+    .ghost-icon::before { left: 6px; }
+    .ghost-icon::after { right: 6px; }
+
+    .ghost-icon:nth-child(1) { background: #FF0000; animation-delay: 0s; }
+    .ghost-icon:nth-child(2) { background: #FFB8FF; animation-delay: 0.15s; }
+    .ghost-icon:nth-child(3) { background: #00FFFF; animation-delay: 0.3s; }
+    .ghost-icon:nth-child(4) { background: #FFB852; animation-delay: 0.45s; }
+
+    @keyframes ghostFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .start-btn {
+      background: linear-gradient(135deg, #FFFF00 0%, #FFD700 100%);
+      color: #0a0a12;
+      border: none;
+      border-radius: 16px;
+      padding: 16px 48px;
+      font-size: 18px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      cursor: pointer;
+      box-shadow:
+        0 0 30px rgba(255, 255, 0, 0.4),
+        0 10px 30px rgba(0, 0, 0, 0.3);
+      transition: all 0.2s ease;
+    }
+
+    .start-btn:active {
+      transform: scale(0.95);
+      box-shadow: 0 0 40px rgba(255, 255, 0, 0.6);
+    }
+
+    .controls-hint {
+      margin-top: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: rgba(255, 255, 255, 0.4);
+      font-size: 13px;
+    }
+
+    .controls-hint svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+
+    /* Game over specific */
+    .final-score-display {
+      margin: 20px 0;
+    }
+
+    .final-score-label {
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.5);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 8px;
+    }
+
+    .final-score-value {
+      font-size: clamp(48px, 15vw, 72px);
+      font-weight: 900;
+      color: #FFFF00;
+      text-shadow: 0 0 30px rgba(255, 255, 0, 0.5);
+    }
+
+    .stats-row {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin: 20px 0;
+    }
+
+    .stat-item {
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 24px;
+      font-weight: 800;
+      color: #6B8CFF;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.4);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .highscore-badge {
+      display: inline-block;
+      background: linear-gradient(135deg, #F59E0B, #D97706);
+      color: #000;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-top: 15px;
+      animation: badgePulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes badgePulse {
+      0%, 100% { box-shadow: 0 0 20px rgba(245, 158, 11, 0.4); }
+      50% { box-shadow: 0 0 30px rgba(245, 158, 11, 0.7); }
+    }
+
+    /* Pause overlay */
+    .pause-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(10, 10, 18, 0.95);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .pause-overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .pause-text {
+      font-size: clamp(32px, 10vw, 48px);
+      font-weight: 900;
+      color: #FFFF00;
+      text-shadow: 0 0 30px rgba(255, 255, 0, 0.5);
+      animation: pausePulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pausePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    /* Power mode indicator */
+    .power-indicator {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 200vw;
+      height: 200vh;
+      pointer-events: none;
+      z-index: 30;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .power-indicator.active {
+      opacity: 1;
+      animation: powerGlow 0.5s ease-in-out infinite alternate;
+    }
+
+    @keyframes powerGlow {
+      0% { box-shadow: inset 0 0 100px rgba(0, 0, 255, 0.2); }
+      100% { box-shadow: inset 0 0 150px rgba(0, 0, 255, 0.35); }
+    }
+
+    /* Level up effect */
+    .level-up {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: clamp(32px, 10vw, 48px);
+      font-weight: 900;
+      color: #4ADE80;
+      text-shadow: 0 0 30px rgba(74, 222, 128, 0.7);
+      z-index: 80;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .level-up.visible {
+      animation: levelUpAnim 1.5s ease-out forwards;
+    }
+
+    @keyframes levelUpAnim {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+      20% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+      80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -50%) translateY(-50px); }
+    }
+  </style>
+</head>
+<body>
+  <div class="game-container">
+    <!-- HUD -->
+    <div class="hud">
+      <div class="score-panel">
+        <div class="score-label">Score</div>
+        <div class="score-value" id="scoreDisplay">0</div>
+      </div>
+      <div class="lives-panel">
+        <div class="level-badge" id="levelBadge">Level 1</div>
+        <div class="lives-row" id="livesRow">
+          <div class="life-icon"></div>
+          <div class="life-icon"></div>
+          <div class="life-icon"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Canvas -->
+    <div class="canvas-wrapper" id="canvasWrapper">
+      <canvas id="canvas"></canvas>
+    </div>
+
+    <!-- Combo display -->
+    <div class="combo-display" id="comboDisplay"></div>
+
+    <!-- Power indicator -->
+    <div class="power-indicator" id="powerIndicator"></div>
+
+    <!-- Level up effect -->
+    <div class="level-up" id="levelUp">LEVEL UP!</div>
+
+    <!-- Swipe feedback -->
+    <div class="swipe-zone">
+      <div class="swipe-indicator" id="swipeIndicator"></div>
+      <div class="swipe-arrow" id="swipeArrow">
+        <svg viewBox="0 0 24 24"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
+      </div>
+    </div>
+
+    <!-- D-Pad controls -->
+    <div class="controls">
+      <div class="dpad">
+        <div class="dpad-btn dpad-up" data-dir="up">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 14l5-5 5 5z"/></svg>
+        </div>
+        <div class="dpad-btn dpad-left" data-dir="left">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M14 7l-5 5 5 5z"/></svg>
+        </div>
+        <div class="dpad-center"></div>
+        <div class="dpad-btn dpad-right" data-dir="right">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M10 17l5-5-5-5z"/></svg>
+        </div>
+        <div class="dpad-btn dpad-down" data-dir="down">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start overlay -->
+  <div class="overlay" id="startOverlay">
+    <div class="overlay-content">
+      <div class="game-title">PAC-MAN</div>
+      <div class="game-subtitle">Eat all dots & avoid ghosts!<br>Power pellets let you eat them!</div>
+      <div class="ghost-parade">
+        <div class="ghost-icon"></div>
+        <div class="ghost-icon"></div>
+        <div class="ghost-icon"></div>
+        <div class="ghost-icon"></div>
+      </div>
+      <button class="start-btn" id="startBtn">PLAY</button>
+      <div class="controls-hint">
+        <svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
+        Swipe or use D-Pad
+      </div>
+    </div>
+  </div>
+
+  <!-- Game over overlay -->
+  <div class="overlay hidden" id="gameoverOverlay">
+    <div class="overlay-content">
+      <div class="game-title" style="font-size: clamp(28px, 8vw, 40px);">GAME OVER</div>
+      <div class="final-score-display">
+        <div class="final-score-label">Final Score</div>
+        <div class="final-score-value" id="finalScore">0</div>
+      </div>
+      <div class="stats-row">
+        <div class="stat-item">
+          <div class="stat-value" id="statDots">0</div>
+          <div class="stat-label">Dots</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value" id="statGhosts">0</div>
+          <div class="stat-label">Ghosts</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value" id="statLevel">1</div>
+          <div class="stat-label">Level</div>
+        </div>
+      </div>
+      <div class="highscore-badge hidden" id="highscoreBadge">NEW HIGH SCORE!</div>
+      <button class="start-btn" id="retryBtn">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <!-- Pause overlay -->
+  <div class="pause-overlay" id="pauseOverlay">
+    <div class="pause-text">PAUSED</div>
+  </div>
+
+  <script>
+    // === Configuration ===
+    const TILE_SIZE = 16;
+    const COLS = 19;
+    const ROWS = 21;
+    const DPR = Math.min(window.devicePixelRatio || 1, 3);
+
+    // Map: 0=wall, 1=dot, 2=empty, 3=power pellet, 4=ghost house
+    const BASE_MAP = [
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+      [0,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,0],
+      [0,3,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,3,0],
+      [0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0],
+      [0,1,0,0,1,0,1,0,0,0,0,0,1,0,1,0,0,1,0],
+      [0,1,1,1,1,0,1,1,1,0,1,1,1,0,1,1,1,1,0],
+      [0,0,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,0,0],
+      [2,2,2,0,1,0,1,1,1,1,1,1,1,0,1,0,2,2,2],
+      [0,0,0,0,1,0,1,0,0,4,0,0,1,0,1,0,0,0,0],
+      [1,1,1,1,1,1,1,0,4,4,4,0,1,1,1,1,1,1,1],
+      [0,0,0,0,1,0,1,0,0,0,0,0,1,0,1,0,0,0,0],
+      [2,2,2,0,1,0,1,1,1,1,1,1,1,0,1,0,2,2,2],
+      [0,0,0,0,1,0,1,0,0,0,0,0,1,0,1,0,0,0,0],
+      [0,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,0],
+      [0,1,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,1,0],
+      [0,3,1,0,1,1,1,1,1,1,1,1,1,1,1,0,1,3,0],
+      [0,0,1,0,1,0,1,0,0,0,0,0,1,0,1,0,1,0,0],
+      [0,1,1,1,1,0,1,1,1,0,1,1,1,0,1,1,1,1,0],
+      [0,1,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,1,0],
+      [0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0],
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    ];
+
+    const DIRS = [
+      { x: 1, y: 0 },   // 0: Right
+      { x: 0, y: 1 },   // 1: Down
+      { x: -1, y: 0 },  // 2: Left
+      { x: 0, y: -1 }   // 3: Up
+    ];
+
+    const GHOST_COLORS = [
+      { main: '#FF0000', dark: '#CC0000' }, // Blinky
+      { main: '#FFB8FF', dark: '#FF88FF' }, // Pinky
+      { main: '#00FFFF', dark: '#00CCCC' }, // Inky
+      { main: '#FFB852', dark: '#FF9933' }  // Clyde
+    ];
+
+    // === DOM Elements ===
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const canvasWrapper = document.getElementById('canvasWrapper');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const livesRow = document.getElementById('livesRow');
+    const levelBadge = document.getElementById('levelBadge');
+    const comboDisplay = document.getElementById('comboDisplay');
+    const powerIndicator = document.getElementById('powerIndicator');
+    const levelUpEl = document.getElementById('levelUp');
+    const swipeIndicator = document.getElementById('swipeIndicator');
+    const swipeArrow = document.getElementById('swipeArrow');
+    const startOverlay = document.getElementById('startOverlay');
+    const gameoverOverlay = document.getElementById('gameoverOverlay');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    const finalScoreEl = document.getElementById('finalScore');
+    const statDotsEl = document.getElementById('statDots');
+    const statGhostsEl = document.getElementById('statGhosts');
+    const statLevelEl = document.getElementById('statLevel');
+    const highscoreBadge = document.getElementById('highscoreBadge');
+
+    // === Game State ===
+    let map = [];
+    let pacman = null;
+    let ghosts = [];
+    let score = 0;
+    let lives = 3;
+    let level = 1;
+    let dotCount = 0;
+    let totalDots = 0;
+    let ghostsEaten = 0;
+    let ghostCombo = 0;
+    let powerMode = false;
+    let powerTimer = null;
+    let gameRunning = false;
+    let lastTime = 0;
+    let animFrame = 0;
+    let highScore = parseInt(localStorage.getItem('pacman_highscore') || '0');
+
+    // Touch state
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchId = null;
+
+    // === Canvas Setup ===
+    function setupCanvas() {
+      const maxWidth = Math.min(window.innerWidth - 30, 340);
+      const scale = maxWidth / (COLS * TILE_SIZE);
+
+      canvas.width = COLS * TILE_SIZE * DPR;
+      canvas.height = ROWS * TILE_SIZE * DPR;
+      canvas.style.width = (COLS * TILE_SIZE * scale) + 'px';
+      canvas.style.height = (ROWS * TILE_SIZE * scale) + 'px';
+
+      ctx.scale(DPR, DPR);
+      ctx.imageSmoothingEnabled = false;
+    }
+
+    // === Map Functions ===
+    function initMap() {
+      map = BASE_MAP.map(row => [...row]);
+      dotCount = 0;
+      totalDots = 0;
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          if (map[y][x] === 1 || map[y][x] === 3) totalDots++;
+        }
+      }
+    }
+
+    function canMove(x, y) {
+      if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return true; // Tunnel
+      return map[y][x] !== 0;
+    }
+
+    // === Pacman ===
+    function initPacman() {
+      pacman = {
+        x: 9,
+        y: 15,
+        dir: 0,
+        nextDir: 0,
+        mouthAngle: 0,
+        mouthOpening: true,
+        moveProgress: 0
+      };
+    }
+
+    function updatePacman(dt) {
+      // Animate mouth
+      if (pacman.mouthOpening) {
+        pacman.mouthAngle += 0.15 * dt;
+        if (pacman.mouthAngle >= 0.5) pacman.mouthOpening = false;
+      } else {
+        pacman.mouthAngle -= 0.15 * dt;
+        if (pacman.mouthAngle <= 0.1) pacman.mouthOpening = true;
+      }
+
+      // Movement timing (slower = easier)
+      const moveSpeed = 0.08 + (level - 1) * 0.005;
+      pacman.moveProgress += moveSpeed * dt;
+
+      if (pacman.moveProgress >= 1) {
+        pacman.moveProgress = 0;
+
+        // Try next direction
+        let nextX = pacman.x + DIRS[pacman.nextDir].x;
+        let nextY = pacman.y + DIRS[pacman.nextDir].y;
+
+        // Tunnel wrap
+        if (nextX < 0) nextX = COLS - 1;
+        if (nextX >= COLS) nextX = 0;
+
+        if (canMove(nextX, nextY)) {
+          pacman.dir = pacman.nextDir;
+        }
+
+        // Move in current direction
+        let moveX = pacman.x + DIRS[pacman.dir].x;
+        let moveY = pacman.y + DIRS[pacman.dir].y;
+
+        // Tunnel wrap
+        if (moveX < 0) moveX = COLS - 1;
+        if (moveX >= COLS) moveX = 0;
+
+        if (canMove(moveX, moveY)) {
+          pacman.x = moveX;
+          pacman.y = moveY;
+
+          const tile = map[pacman.y][pacman.x];
+          if (tile === 1) {
+            // Regular dot
+            map[pacman.y][pacman.x] = 2;
+            score += 10;
+            dotCount++;
+            haptic('light');
+            updateScore();
+          } else if (tile === 3) {
+            // Power pellet
+            map[pacman.y][pacman.x] = 2;
+            score += 50;
+            dotCount++;
+            startPowerMode();
+            haptic('medium');
+            updateScore();
+          }
+
+          // Check win
+          if (dotCount >= totalDots) {
+            winLevel();
+          }
+        }
+      }
+    }
+
+    // === Ghosts ===
+    function initGhosts() {
+      ghosts = GHOST_COLORS.map((color, i) => ({
+        x: 9 + (i % 2 === 0 ? -1 : 1) * Math.floor(i / 2),
+        y: 9,
+        dir: 0,
+        color: color,
+        scared: false,
+        eaten: false,
+        home: true,
+        homeTimer: i * 60,
+        moveProgress: 0,
+        eyeOffset: { x: 0, y: 0 }
+      }));
+    }
+
+    function updateGhosts(dt) {
+      const baseSpeed = 0.05 + (level - 1) * 0.008;
+
+      ghosts.forEach((ghost, idx) => {
+        if (ghost.home) {
+          ghost.homeTimer -= dt;
+          if (ghost.homeTimer <= 0) {
+            ghost.home = false;
+            ghost.x = 9;
+            ghost.y = 7;
+          }
+          return;
+        }
+
+        const speed = ghost.scared ? baseSpeed * 0.6 : baseSpeed;
+        ghost.moveProgress += speed * dt;
+
+        if (ghost.moveProgress >= 1) {
+          ghost.moveProgress = 0;
+
+          // Find possible directions
+          const possibleDirs = [];
+          for (let d = 0; d < 4; d++) {
+            // Don't reverse direction
+            if ((d + 2) % 4 === ghost.dir) continue;
+
+            const newX = ghost.x + DIRS[d].x;
+            const newY = ghost.y + DIRS[d].y;
+
+            if (canMove(newX, newY) && map[newY]?.[newX] !== 4) {
+              // Avoid ghost house
+              if (!(newY === 9 && newX >= 8 && newX <= 10)) {
+                possibleDirs.push(d);
+              }
+            }
+          }
+
+          if (possibleDirs.length > 0) {
+            // AI: chase or flee
+            if (!ghost.scared && Math.random() < 0.65) {
+              const dx = pacman.x - ghost.x;
+              const dy = pacman.y - ghost.y;
+
+              let preferDir;
+              if (Math.abs(dx) > Math.abs(dy)) {
+                preferDir = dx > 0 ? 0 : 2;
+              } else {
+                preferDir = dy > 0 ? 1 : 3;
+              }
+
+              if (possibleDirs.includes(preferDir)) {
+                ghost.dir = preferDir;
+              } else {
+                ghost.dir = possibleDirs[Math.floor(Math.random() * possibleDirs.length)];
+              }
+            } else if (ghost.scared && Math.random() < 0.7) {
+              // Flee from pacman
+              const dx = pacman.x - ghost.x;
+              const dy = pacman.y - ghost.y;
+
+              let fleeDir;
+              if (Math.abs(dx) > Math.abs(dy)) {
+                fleeDir = dx > 0 ? 2 : 0; // Opposite
+              } else {
+                fleeDir = dy > 0 ? 3 : 1;
+              }
+
+              if (possibleDirs.includes(fleeDir)) {
+                ghost.dir = fleeDir;
+              } else {
+                ghost.dir = possibleDirs[Math.floor(Math.random() * possibleDirs.length)];
+              }
+            } else {
+              ghost.dir = possibleDirs[Math.floor(Math.random() * possibleDirs.length)];
+            }
+
+            ghost.x += DIRS[ghost.dir].x;
+            ghost.y += DIRS[ghost.dir].y;
+
+            // Tunnel wrap
+            if (ghost.x < 0) ghost.x = COLS - 1;
+            if (ghost.x >= COLS) ghost.x = 0;
+          }
+        }
+
+        // Update eye direction toward pacman
+        const edx = pacman.x - ghost.x;
+        const edy = pacman.y - ghost.y;
+        ghost.eyeOffset.x = Math.sign(edx) * 1.5;
+        ghost.eyeOffset.y = Math.sign(edy) * 1.5;
+
+        // Check collision
+        if (ghost.x === pacman.x && ghost.y === pacman.y && !ghost.eaten) {
+          if (ghost.scared) {
+            // Eat ghost
+            ghost.eaten = true;
+            ghost.scared = false;
+            ghostCombo++;
+            const comboPoints = 200 * Math.pow(2, ghostCombo - 1);
+            score += comboPoints;
+            ghostsEaten++;
+            showCombo(comboPoints);
+            haptic('success');
+            updateScore();
+
+            // Respawn
+            setTimeout(() => {
+              ghost.x = 9;
+              ghost.y = 9;
+              ghost.eaten = false;
+              ghost.home = true;
+              ghost.homeTimer = 90;
+            }, 1500);
+          } else {
+            loseLife();
+          }
+        }
+      });
+    }
+
+    // === Power Mode ===
+    function startPowerMode() {
+      powerMode = true;
+      ghostCombo = 0;
+      ghosts.forEach(g => {
+        if (!g.eaten) g.scared = true;
+      });
+
+      powerIndicator.classList.add('active');
+
+      if (powerTimer) clearTimeout(powerTimer);
+      const duration = Math.max(4000, 8000 - (level - 1) * 500);
+      powerTimer = setTimeout(endPowerMode, duration);
+    }
+
+    function endPowerMode() {
+      powerMode = false;
+      ghosts.forEach(g => g.scared = false);
+      powerIndicator.classList.remove('active');
+    }
+
+    // === Combo Display ===
+    function showCombo(points) {
+      const popup = document.createElement('div');
+      popup.className = 'combo-popup';
+      popup.textContent = `+${points}`;
+      comboDisplay.innerHTML = '';
+      comboDisplay.appendChild(popup);
+
+      if (ghostCombo > 1) {
+        popup.textContent += ` x${ghostCombo}`;
+      }
+
+      setTimeout(() => popup.remove(), 800);
+    }
+
+    // === Life Management ===
+    function loseLife() {
+      lives--;
+      updateLives();
+      haptic('error');
+      screenShake(8, 300);
+
+      if (lives <= 0) {
+        gameOver();
+      } else {
+        // Reset positions
+        initPacman();
+        initGhosts();
+        endPowerMode();
+      }
+    }
+
+    function updateLives() {
+      const icons = livesRow.querySelectorAll('.life-icon');
+      icons.forEach((icon, i) => {
+        icon.classList.toggle('lost', i >= lives);
+      });
+    }
+
+    // === Level Management ===
+    function winLevel() {
+      level++;
+      levelBadge.textContent = `Level ${level}`;
+      score += 500 * level;
+      updateScore();
+
+      // Show level up
+      levelUpEl.classList.add('visible');
+      haptic('success');
+      setTimeout(() => levelUpEl.classList.remove('visible'), 1500);
+
+      // Reset map
+      initMap();
+      initPacman();
+      initGhosts();
+      endPowerMode();
+    }
+
+    // === Score ===
+    function updateScore() {
+      scoreDisplay.textContent = score.toLocaleString();
+      if (window.GameSDK) window.GameSDK.setScore(score);
+    }
+
+    // === Game Over ===
+    function gameOver() {
+      gameRunning = false;
+
+      const isHighScore = score > highScore;
+      if (isHighScore) {
+        highScore = score;
+        localStorage.setItem('pacman_highscore', highScore.toString());
+      }
+
+      finalScoreEl.textContent = score.toLocaleString();
+      statDotsEl.textContent = dotCount;
+      statGhostsEl.textContent = ghostsEaten;
+      statLevelEl.textContent = level;
+      highscoreBadge.classList.toggle('hidden', !isHighScore);
+
+      gameoverOverlay.classList.remove('hidden');
+
+      if (window.GameSDK) {
+        window.GameSDK.gameOver(score >= 1000 ? 'completed' : 'failed', {
+          score,
+          dots: dotCount,
+          ghosts: ghostsEaten,
+          level
+        });
+      }
+    }
+
+    // === Drawing ===
+    function draw() {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width / DPR, canvas.height / DPR);
+
+      // Draw map
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const tile = map[y][x];
+          const px = x * TILE_SIZE;
+          const py = y * TILE_SIZE;
+
+          if (tile === 0) {
+            // Wall with glow
+            ctx.fillStyle = '#2121DE';
+            ctx.fillRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+            // Edge highlight
+            ctx.fillStyle = 'rgba(107, 140, 255, 0.3)';
+            ctx.fillRect(px + 1, py + 1, TILE_SIZE - 2, 1);
+            ctx.fillRect(px + 1, py + 1, 1, TILE_SIZE - 2);
+          } else if (tile === 1) {
+            // Dot
+            ctx.fillStyle = '#FFB897';
+            ctx.beginPath();
+            ctx.arc(px + TILE_SIZE / 2, py + TILE_SIZE / 2, 2, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (tile === 3) {
+            // Power pellet with pulse
+            const pulse = Math.sin(animFrame * 0.1) * 0.3 + 1;
+            ctx.fillStyle = '#FFB897';
+            ctx.beginPath();
+            ctx.arc(px + TILE_SIZE / 2, py + TILE_SIZE / 2, 4 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Glow
+            ctx.fillStyle = 'rgba(255, 184, 151, 0.3)';
+            ctx.beginPath();
+            ctx.arc(px + TILE_SIZE / 2, py + TILE_SIZE / 2, 6 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // Draw Pacman
+      const px = pacman.x * TILE_SIZE + TILE_SIZE / 2;
+      const py = pacman.y * TILE_SIZE + TILE_SIZE / 2;
+
+      // Glow
+      ctx.fillStyle = 'rgba(255, 255, 0, 0.2)';
+      ctx.beginPath();
+      ctx.arc(px, py, TILE_SIZE / 2 + 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Body
+      const gradient = ctx.createRadialGradient(px - 3, py - 3, 0, px, py, TILE_SIZE / 2);
+      gradient.addColorStop(0, '#FFFF00');
+      gradient.addColorStop(1, '#FFD700');
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      const mouthAngle = pacman.mouthAngle * Math.PI;
+      const startAngle = pacman.dir * Math.PI / 2 + mouthAngle;
+      const endAngle = pacman.dir * Math.PI / 2 - mouthAngle + Math.PI * 2;
+      ctx.arc(px, py, TILE_SIZE / 2 - 1, startAngle, endAngle);
+      ctx.lineTo(px, py);
+      ctx.closePath();
+      ctx.fill();
+
+      // Draw ghosts
+      ghosts.forEach((ghost, idx) => {
+        if (ghost.eaten || ghost.home) return;
+
+        const gx = ghost.x * TILE_SIZE + TILE_SIZE / 2;
+        const gy = ghost.y * TILE_SIZE + TILE_SIZE / 2;
+
+        // Scared animation
+        let bodyColor = ghost.color.main;
+        if (ghost.scared) {
+          const flash = Math.floor(animFrame / 10) % 2;
+          bodyColor = flash ? '#0000FF' : '#FFFFFF';
+        }
+
+        // Ghost glow
+        ctx.fillStyle = ghost.scared
+          ? 'rgba(0, 0, 255, 0.2)'
+          : `rgba(${parseInt(ghost.color.main.slice(1,3), 16)}, ${parseInt(ghost.color.main.slice(3,5), 16)}, ${parseInt(ghost.color.main.slice(5,7), 16)}, 0.2)`;
+        ctx.beginPath();
+        ctx.arc(gx, gy - 2, TILE_SIZE / 2 + 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Body
+        ctx.fillStyle = bodyColor;
+        ctx.beginPath();
+        ctx.arc(gx, gy - 3, TILE_SIZE / 2 - 2, Math.PI, 0);
+        ctx.lineTo(gx + TILE_SIZE / 2 - 2, gy + TILE_SIZE / 2 - 2);
+
+        // Wavy bottom
+        const wave = Math.sin(animFrame * 0.3) * 2;
+        for (let i = 0; i < 4; i++) {
+          const wx = gx + TILE_SIZE / 2 - 2 - (i + 1) * (TILE_SIZE - 4) / 4;
+          const wy = gy + TILE_SIZE / 2 - 2 + (i % 2 === 0 ? wave : -wave);
+          ctx.lineTo(wx, wy);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Eyes
+        if (!ghost.scared) {
+          ctx.fillStyle = '#FFF';
+          ctx.beginPath();
+          ctx.ellipse(gx - 4, gy - 3, 4, 5, 0, 0, Math.PI * 2);
+          ctx.ellipse(gx + 4, gy - 3, 4, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#00F';
+          ctx.beginPath();
+          ctx.arc(gx - 4 + ghost.eyeOffset.x, gy - 3 + ghost.eyeOffset.y, 2, 0, Math.PI * 2);
+          ctx.arc(gx + 4 + ghost.eyeOffset.x, gy - 3 + ghost.eyeOffset.y, 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Scared face
+          ctx.fillStyle = ghost.scared && Math.floor(animFrame / 10) % 2 ? '#FF0000' : '#FFF';
+          ctx.beginPath();
+          ctx.arc(gx - 3, gy - 3, 2, 0, Math.PI * 2);
+          ctx.arc(gx + 3, gy - 3, 2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Mouth
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(gx - 4, gy + 3);
+          for (let i = 0; i < 4; i++) {
+            ctx.lineTo(gx - 4 + i * 2.5, gy + 3 + (i % 2 === 0 ? 0 : 3));
+          }
+          ctx.stroke();
+        }
+      });
+    }
+
+    // === Game Loop ===
+    function gameLoop(timestamp) {
+      if (!gameRunning) return;
+
+      if (window.GameSDK?.isPaused()) {
+        lastTime = timestamp;
+        requestAnimationFrame(gameLoop);
+        return;
+      }
+
+      const dt = lastTime ? Math.min((timestamp - lastTime) / 16.67, 3) : 1;
+      lastTime = timestamp;
+
+      animFrame++;
+      updatePacman(dt);
+      updateGhosts(dt);
+      draw();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // === Controls ===
+    function setDirection(dir) {
+      const dirMap = { up: 3, down: 1, left: 2, right: 0 };
+      if (dirMap[dir] !== undefined) {
+        pacman.nextDir = dirMap[dir];
+        haptic('selection');
+      }
+    }
+
+    // D-Pad buttons
+    document.querySelectorAll('.dpad-btn').forEach(btn => {
+      const dir = btn.dataset.dir;
+
+      btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        btn.classList.add('active');
+        setDirection(dir);
+      });
+
+      btn.addEventListener('touchend', () => {
+        btn.classList.remove('active');
+      });
+
+      btn.addEventListener('mousedown', () => setDirection(dir));
+    });
+
+    // Swipe controls
+    document.addEventListener('touchstart', (e) => {
+      if (e.target.closest('.dpad') || e.target.closest('.overlay')) return;
+
+      const touch = e.touches[0];
+      touchStartX = touch.clientX;
+      touchStartY = touch.clientY;
+      touchId = touch.identifier;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (touchId === null) return;
+
+      const touch = Array.from(e.touches).find(t => t.identifier === touchId);
+      if (!touch) return;
+
+      const dx = touch.clientX - touchStartX;
+      const dy = touch.clientY - touchStartY;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+
+      if (distance > 30) {
+        // Show swipe direction
+        const angle = Math.atan2(dy, dx);
+        swipeArrow.style.left = touchStartX + 'px';
+        swipeArrow.style.top = touchStartY + 'px';
+        swipeArrow.style.transform = `translate(-50%, -50%) rotate(${angle}rad)`;
+        swipeArrow.classList.add('visible');
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchend', (e) => {
+      if (touchId === null) return;
+
+      const touch = Array.from(e.changedTouches).find(t => t.identifier === touchId);
+      if (!touch) return;
+
+      const dx = touch.clientX - touchStartX;
+      const dy = touch.clientY - touchStartY;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+
+      swipeArrow.classList.remove('visible');
+
+      if (distance > 25) {
+        // Show ripple
+        swipeIndicator.style.left = touchStartX + 'px';
+        swipeIndicator.style.top = touchStartY + 'px';
+        swipeIndicator.classList.add('visible');
+        setTimeout(() => swipeIndicator.classList.remove('visible'), 400);
+
+        if (Math.abs(dx) > Math.abs(dy)) {
+          setDirection(dx > 0 ? 'right' : 'left');
+        } else {
+          setDirection(dy > 0 ? 'down' : 'up');
+        }
+      }
+
+      touchId = null;
+    });
+
+    // Keyboard
+    document.addEventListener('keydown', (e) => {
+      const keyMap = {
+        ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+        w: 'up', s: 'down', a: 'left', d: 'right'
+      };
+      if (keyMap[e.key]) {
+        e.preventDefault();
+        setDirection(keyMap[e.key]);
+      }
+    });
+
+    // === Haptic & Effects ===
+    function haptic(type) {
+      if (window.GameSDK?.haptic) {
+        window.GameSDK.haptic(type);
+      } else if (navigator.vibrate) {
+        const patterns = {
+          light: [10], medium: [25], heavy: [40],
+          success: [10, 50, 10, 50, 30], error: [50, 100, 50], selection: [5]
+        };
+        navigator.vibrate(patterns[type] || [10]);
+      }
+    }
+
+    function screenShake(intensity = 5, duration = 200) {
+      if (window.GameSDK?.prefersReducedMotion?.()) return;
+
+      const start = Date.now();
+      const shake = () => {
+        const elapsed = Date.now() - start;
+        if (elapsed < duration) {
+          const decay = 1 - elapsed / duration;
+          const x = (Math.random() - 0.5) * intensity * decay * 2;
+          const y = (Math.random() - 0.5) * intensity * decay * 2;
+          canvasWrapper.style.transform = `translate(${x}px, ${y}px)`;
+          requestAnimationFrame(shake);
+        } else {
+          canvasWrapper.style.transform = '';
+        }
+      };
+      shake();
+    }
+
+    // === Game Start ===
+    function startGame() {
+      startOverlay.classList.add('hidden');
+      gameoverOverlay.classList.add('hidden');
+
+      score = 0;
+      lives = 3;
+      level = 1;
+      dotCount = 0;
+      ghostsEaten = 0;
+      ghostCombo = 0;
+      animFrame = 0;
+      lastTime = 0;
+
+      initMap();
+      initPacman();
+      initGhosts();
+      endPowerMode();
+
+      updateScore();
+      updateLives();
+      levelBadge.textContent = 'Level 1';
+
+      gameRunning = true;
+      requestAnimationFrame(gameLoop);
+    }
+
+    // === Event Listeners ===
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('retryBtn').addEventListener('click', startGame);
+
+    window.addEventListener('gamesdk:pause', () => {
+      pauseOverlay.classList.add('visible');
+    });
+
+    window.addEventListener('gamesdk:resume', () => {
+      pauseOverlay.classList.remove('visible');
+      lastTime = 0;
+    });
+
+    window.addEventListener('resize', setupCanvas);
+
+    // === Init ===
+    setupCanvas();
+    if (window.GameSDK) window.GameSDK.init();
+  </script>
+</body>
+</html>

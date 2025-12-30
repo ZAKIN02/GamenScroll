@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Classic Pong</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0D1321;
+      overflow: hidden;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      padding: 15px;
+    }
+    .scoreboard {
+      display: flex;
+      justify-content: center;
+      gap: 40px;
+      color: #fff;
+      font-size: 24px;
+      margin-bottom: 15px;
+    }
+    .player-score { color: #14B8A6; }
+    .ai-score { color: #F59E0B; }
+    canvas {
+      background: #1A1D26;
+      border-radius: 12px;
+      border: 2px solid #2A2F3C;
+    }
+    .touch-zones {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      max-width: 320px;
+      margin-top: 15px;
+    }
+    .touch-zone {
+      width: 45%;
+      height: 60px;
+      background: #1A1D26;
+      border: 2px solid #2A2F3C;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #8B93A8;
+      font-size: 18px;
+    }
+    .touch-zone:active { background: #14B8A6; border-color: #14B8A6; color: #fff; }
+    .overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(13,19,33,0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      z-index: 100;
+    }
+    .overlay h1 { font-size: 32px; margin-bottom: 10px; }
+    .overlay p { color: #8B93A8; margin-bottom: 20px; }
+    .overlay .result { font-size: 24px; margin-bottom: 10px; }
+    .overlay .final-score { color: #14B8A6; font-size: 48px; font-weight: bold; }
+    .btn {
+      padding: 14px 32px;
+      background: #14B8A6;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 18px;
+      cursor: pointer;
+      margin-top: 20px;
+    }
+    .btn:active { background: #0D9488; }
+    .hidden { display: none !important; }
+    .pause-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(13,19,33,0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 32px;
+      z-index: 100;
+    }
+    .pause-overlay.visible { display: flex; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="scoreboard">
+      <div>You: <span class="player-score" id="playerScore">0</span></div>
+      <div>AI: <span class="ai-score" id="aiScore">0</span></div>
+    </div>
+    <canvas id="canvas"></canvas>
+    <div class="touch-zones">
+      <div class="touch-zone" id="upZone">&#9650; UP</div>
+      <div class="touch-zone" id="downZone">&#9660; DOWN</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="startOverlay">
+    <h1>Classic Pong</h1>
+    <p>First to 11 wins!</p>
+    <button class="btn" id="startBtn">Start Game</button>
+  </div>
+
+  <div class="overlay hidden" id="endOverlay">
+    <div class="result" id="resultText">You Win!</div>
+    <div class="final-score"><span id="finalScore">0</span></div>
+    <button class="btn" id="retryBtn">Play Again</button>
+  </div>
+
+  <div class="pause-overlay" id="pauseOverlay">PAUSED</div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const playerScoreEl = document.getElementById('playerScore');
+    const aiScoreEl = document.getElementById('aiScore');
+    const startOverlay = document.getElementById('startOverlay');
+    const endOverlay = document.getElementById('endOverlay');
+    const resultText = document.getElementById('resultText');
+    const finalScoreEl = document.getElementById('finalScore');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+
+    const PADDLE_HEIGHT = 80;
+    const PADDLE_WIDTH = 10;
+    const BALL_SIZE = 12;
+    const WIN_SCORE = 11;
+
+    let player, ai, ball;
+    let playerScore = 0, aiScore = 0;
+    let gameRunning = false;
+    let playerMoving = 0; // -1 up, 0 still, 1 down
+
+    function resize() {
+      const maxWidth = Math.min(window.innerWidth - 30, 360);
+      const maxHeight = Math.min(window.innerHeight * 0.55, 500);
+      canvas.width = maxWidth;
+      canvas.height = maxHeight;
+    }
+
+    function init() {
+      player = { x: 20, y: canvas.height / 2 - PADDLE_HEIGHT / 2 };
+      ai = { x: canvas.width - 20 - PADDLE_WIDTH, y: canvas.height / 2 - PADDLE_HEIGHT / 2 };
+      resetBall();
+    }
+
+    function resetBall() {
+      ball = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        vx: (Math.random() > 0.5 ? 1 : -1) * 4,
+        vy: (Math.random() - 0.5) * 6
+      };
+    }
+
+    function update() {
+      if (window.GameSDK?.isPaused()) return;
+
+      // Player movement
+      player.y += playerMoving * 8;
+      player.y = Math.max(0, Math.min(canvas.height - PADDLE_HEIGHT, player.y));
+
+      // AI movement (simple tracking)
+      const aiCenter = ai.y + PADDLE_HEIGHT / 2;
+      const diff = ball.y - aiCenter;
+      ai.y += Math.sign(diff) * Math.min(Math.abs(diff), 4);
+      ai.y = Math.max(0, Math.min(canvas.height - PADDLE_HEIGHT, ai.y));
+
+      // Ball movement
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+
+      // Top/bottom bounce
+      if (ball.y <= 0 || ball.y >= canvas.height - BALL_SIZE) {
+        ball.vy *= -1;
+        ball.y = Math.max(0, Math.min(canvas.height - BALL_SIZE, ball.y));
+      }
+
+      // Paddle collision
+      if (ball.x <= player.x + PADDLE_WIDTH &&
+          ball.y + BALL_SIZE >= player.y &&
+          ball.y <= player.y + PADDLE_HEIGHT &&
+          ball.vx < 0) {
+        ball.vx *= -1.1;
+        ball.vy += (ball.y - (player.y + PADDLE_HEIGHT / 2)) * 0.1;
+        ball.x = player.x + PADDLE_WIDTH;
+      }
+
+      if (ball.x + BALL_SIZE >= ai.x &&
+          ball.y + BALL_SIZE >= ai.y &&
+          ball.y <= ai.y + PADDLE_HEIGHT &&
+          ball.vx > 0) {
+        ball.vx *= -1.1;
+        ball.vy += (ball.y - (ai.y + PADDLE_HEIGHT / 2)) * 0.1;
+        ball.x = ai.x - BALL_SIZE;
+      }
+
+      // Speed cap
+      ball.vx = Math.sign(ball.vx) * Math.min(Math.abs(ball.vx), 12);
+      ball.vy = Math.sign(ball.vy) * Math.min(Math.abs(ball.vy), 8);
+
+      // Scoring
+      if (ball.x <= 0) {
+        aiScore++;
+        aiScoreEl.textContent = aiScore;
+        checkWin();
+        resetBall();
+      } else if (ball.x >= canvas.width) {
+        playerScore++;
+        playerScoreEl.textContent = playerScore;
+        if (window.GameSDK) window.GameSDK.setScore(playerScore);
+        checkWin();
+        resetBall();
+      }
+    }
+
+    function checkWin() {
+      if (playerScore >= WIN_SCORE || aiScore >= WIN_SCORE) {
+        gameRunning = false;
+        const won = playerScore >= WIN_SCORE;
+        resultText.textContent = won ? 'You Win!' : 'AI Wins!';
+        finalScoreEl.textContent = `${playerScore} - ${aiScore}`;
+        endOverlay.classList.remove('hidden');
+        if (window.GameSDK) {
+          window.GameSDK.gameOver(won ? 'completed' : 'failed', { playerScore, aiScore });
+        }
+      }
+    }
+
+    function draw() {
+      ctx.fillStyle = '#1A1D26';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Center line
+      ctx.strokeStyle = '#2A2F3C';
+      ctx.setLineDash([10, 10]);
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, 0);
+      ctx.lineTo(canvas.width / 2, canvas.height);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Player paddle
+      ctx.fillStyle = '#14B8A6';
+      ctx.fillRect(player.x, player.y, PADDLE_WIDTH, PADDLE_HEIGHT);
+
+      // AI paddle
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(ai.x, ai.y, PADDLE_WIDTH, PADDLE_HEIGHT);
+
+      // Ball
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(ball.x + BALL_SIZE / 2, ball.y + BALL_SIZE / 2, BALL_SIZE / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function gameLoop() {
+      if (gameRunning) {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+      }
+    }
+
+    function startGame() {
+      startOverlay.classList.add('hidden');
+      endOverlay.classList.add('hidden');
+      playerScore = 0;
+      aiScore = 0;
+      playerScoreEl.textContent = 0;
+      aiScoreEl.textContent = 0;
+      resize();
+      init();
+      gameRunning = true;
+      if (window.GameSDK) window.GameSDK.setScore(0);
+      gameLoop();
+    }
+
+    // Touch controls
+    const upZone = document.getElementById('upZone');
+    const downZone = document.getElementById('downZone');
+
+    function handleTouchStart(dir) {
+      return (e) => {
+        e.preventDefault();
+        playerMoving = dir;
+      };
+    }
+
+    function handleTouchEnd(e) {
+      e.preventDefault();
+      playerMoving = 0;
+    }
+
+    upZone.addEventListener('touchstart', handleTouchStart(-1));
+    upZone.addEventListener('touchend', handleTouchEnd);
+    upZone.addEventListener('mousedown', () => playerMoving = -1);
+    upZone.addEventListener('mouseup', () => playerMoving = 0);
+
+    downZone.addEventListener('touchstart', handleTouchStart(1));
+    downZone.addEventListener('touchend', handleTouchEnd);
+    downZone.addEventListener('mousedown', () => playerMoving = 1);
+    downZone.addEventListener('mouseup', () => playerMoving = 0);
+
+    // Keyboard
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp') playerMoving = -1;
+      if (e.key === 'ArrowDown') playerMoving = 1;
+    });
+    document.addEventListener('keyup', () => playerMoving = 0);
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('retryBtn').addEventListener('click', startGame);
+
+    // SDK integration
+    window.addEventListener('gamesdk:pause', () => pauseOverlay.classList.add('visible'));
+    window.addEventListener('gamesdk:resume', () => pauseOverlay.classList.remove('visible'));
+    window.addEventListener('resize', resize);
+
+    // Initialize
+    resize();
+    if (window.GameSDK) window.GameSDK.init();
+  </script>
+</body>
+</html>

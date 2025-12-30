@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Tic Tac Toe</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0D1321;
+      overflow: hidden;
+      touch-action: manipulation;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      padding: 20px;
+    }
+    .status {
+      color: #fff;
+      font-size: 24px;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      width: min(80vw, 80vh, 300px);
+      aspect-ratio: 1;
+    }
+    .cell {
+      background: #1A1D26;
+      border: 2px solid #2A2F3C;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 48px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .cell:active { transform: scale(0.95); }
+    .cell.x { color: #14B8A6; }
+    .cell.o { color: #F59E0B; }
+    .cell.winning { background: #14B8A620; border-color: #14B8A6; }
+    .score-display {
+      margin-top: 20px;
+      color: #8B93A8;
+      font-size: 16px;
+    }
+    .restart-btn {
+      margin-top: 20px;
+      padding: 12px 32px;
+      background: #14B8A6;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+    .restart-btn:active { background: #0D9488; }
+    .pause-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(13,19,33,0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 32px;
+      z-index: 100;
+    }
+    .pause-overlay.visible { display: flex; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="status" id="status">Your turn (X)</div>
+    <div class="board" id="board"></div>
+    <div class="score-display" id="score">Wins: 0 | Draws: 0</div>
+    <button class="restart-btn" id="restart">New Game</button>
+  </div>
+  <div class="pause-overlay" id="pauseOverlay">PAUSED</div>
+
+  <script>
+    const board = document.getElementById('board');
+    const status = document.getElementById('status');
+    const scoreDisplay = document.getElementById('score');
+    const restartBtn = document.getElementById('restart');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+
+    let cells = [];
+    let currentPlayer = 'X';
+    let gameBoard = ['', '', '', '', '', '', '', '', ''];
+    let gameOver = false;
+    let wins = 0;
+    let draws = 0;
+
+    const winPatterns = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6]
+    ];
+
+    function createBoard() {
+      board.innerHTML = '';
+      cells = [];
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.index = i;
+        cell.addEventListener('click', handleCellClick);
+        board.appendChild(cell);
+        cells.push(cell);
+      }
+    }
+
+    function handleCellClick(e) {
+      if (gameOver || window.GameSDK?.isPaused()) return;
+      const index = parseInt(e.target.dataset.index);
+      if (gameBoard[index]) return;
+
+      gameBoard[index] = currentPlayer;
+      cells[index].textContent = currentPlayer;
+      cells[index].classList.add(currentPlayer.toLowerCase());
+
+      const winner = checkWinner();
+      if (winner) {
+        gameOver = true;
+        if (winner === 'X') {
+          wins++;
+          status.textContent = 'You win!';
+          if (window.GameSDK) {
+            window.GameSDK.addScore(1);
+            setTimeout(() => window.GameSDK.gameOver('completed', { wins, draws }), 1500);
+          }
+        } else {
+          status.textContent = 'AI wins!';
+          if (window.GameSDK) {
+            setTimeout(() => window.GameSDK.gameOver('failed', { wins, draws }), 1500);
+          }
+        }
+        highlightWinner(winner);
+        updateScore();
+        return;
+      }
+
+      if (!gameBoard.includes('')) {
+        gameOver = true;
+        draws++;
+        status.textContent = 'Draw!';
+        updateScore();
+        if (window.GameSDK) {
+          setTimeout(() => window.GameSDK.gameOver('completed', { wins, draws }), 1500);
+        }
+        return;
+      }
+
+      currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+      if (currentPlayer === 'O') {
+        status.textContent = 'AI thinking...';
+        setTimeout(aiMove, 500);
+      } else {
+        status.textContent = 'Your turn (X)';
+      }
+    }
+
+    function aiMove() {
+      if (gameOver || window.GameSDK?.isPaused()) return;
+
+      // Simple AI: try to win, block, or pick random
+      let move = findWinningMove('O') ?? findWinningMove('X') ?? getRandomMove();
+      if (move === null) return;
+
+      gameBoard[move] = 'O';
+      cells[move].textContent = 'O';
+      cells[move].classList.add('o');
+
+      const winner = checkWinner();
+      if (winner) {
+        gameOver = true;
+        status.textContent = 'AI wins!';
+        highlightWinner(winner);
+        if (window.GameSDK) {
+          setTimeout(() => window.GameSDK.gameOver('failed', { wins, draws }), 1500);
+        }
+        return;
+      }
+
+      if (!gameBoard.includes('')) {
+        gameOver = true;
+        draws++;
+        status.textContent = 'Draw!';
+        updateScore();
+        if (window.GameSDK) {
+          setTimeout(() => window.GameSDK.gameOver('completed', { wins, draws }), 1500);
+        }
+        return;
+      }
+
+      currentPlayer = 'X';
+      status.textContent = 'Your turn (X)';
+    }
+
+    function findWinningMove(player) {
+      for (const pattern of winPatterns) {
+        const [a, b, c] = pattern;
+        const line = [gameBoard[a], gameBoard[b], gameBoard[c]];
+        if (line.filter(x => x === player).length === 2 && line.includes('')) {
+          return pattern[line.indexOf('')];
+        }
+      }
+      return null;
+    }
+
+    function getRandomMove() {
+      const empty = gameBoard.map((v, i) => v === '' ? i : null).filter(v => v !== null);
+      // Prefer center, then corners
+      if (empty.includes(4)) return 4;
+      const corners = [0, 2, 6, 8].filter(c => empty.includes(c));
+      if (corners.length) return corners[Math.floor(Math.random() * corners.length)];
+      return empty[Math.floor(Math.random() * empty.length)];
+    }
+
+    function checkWinner() {
+      for (const pattern of winPatterns) {
+        const [a, b, c] = pattern;
+        if (gameBoard[a] && gameBoard[a] === gameBoard[b] && gameBoard[a] === gameBoard[c]) {
+          return gameBoard[a];
+        }
+      }
+      return null;
+    }
+
+    function highlightWinner(winner) {
+      for (const pattern of winPatterns) {
+        const [a, b, c] = pattern;
+        if (gameBoard[a] === winner && gameBoard[b] === winner && gameBoard[c] === winner) {
+          cells[a].classList.add('winning');
+          cells[b].classList.add('winning');
+          cells[c].classList.add('winning');
+          break;
+        }
+      }
+    }
+
+    function updateScore() {
+      scoreDisplay.textContent = `Wins: ${wins} | Draws: ${draws}`;
+    }
+
+    function resetGame() {
+      gameBoard = ['', '', '', '', '', '', '', '', ''];
+      currentPlayer = 'X';
+      gameOver = false;
+      status.textContent = 'Your turn (X)';
+      cells.forEach(cell => {
+        cell.textContent = '';
+        cell.className = 'cell';
+      });
+    }
+
+    restartBtn.addEventListener('click', resetGame);
+
+    // SDK integration
+    window.addEventListener('gamesdk:pause', () => {
+      pauseOverlay.classList.add('visible');
+    });
+    window.addEventListener('gamesdk:resume', () => {
+      pauseOverlay.classList.remove('visible');
+    });
+
+    // Initialize
+    createBoard();
+    if (window.GameSDK) {
+      window.GameSDK.init();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sky Shooter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0D1321;
+      overflow: hidden;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      padding: 10px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      max-width: 360px;
+      color: #fff;
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
+    .score { color: #14B8A6; font-weight: bold; }
+    .lives { color: #EF4444; }
+    canvas {
+      background: linear-gradient(to bottom, #0a1628 0%, #1a2d4a 100%);
+      border-radius: 12px;
+      border: 2px solid #2A2F3C;
+    }
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      max-width: 360px;
+      margin-top: 10px;
+      gap: 10px;
+    }
+    .ctrl-btn {
+      flex: 1;
+      height: 60px;
+      background: #1A1D26;
+      border: 2px solid #2A2F3C;
+      border-radius: 12px;
+      color: #fff;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .ctrl-btn:active { background: #14B8A6; border-color: #14B8A6; }
+    .fire-btn { background: #EF4444; border-color: #EF4444; flex: 2; }
+    .fire-btn:active { background: #DC2626; }
+    .start-overlay, .gameover-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(13,19,33,0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      z-index: 100;
+    }
+    .start-overlay h1 { font-size: 32px; margin-bottom: 10px; }
+    .start-overlay p { color: #8B93A8; margin-bottom: 20px; text-align: center; }
+    .gameover-overlay h2 { font-size: 28px; margin-bottom: 10px; }
+    .gameover-overlay .final-score { color: #14B8A6; font-size: 48px; font-weight: bold; }
+    .plane-emoji { font-size: 64px; margin-bottom: 20px; }
+    .btn {
+      padding: 14px 32px;
+      background: #14B8A6;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 18px;
+      cursor: pointer;
+      margin-top: 20px;
+    }
+    .btn:active { background: #0D9488; }
+    .hidden { display: none !important; }
+    .pause-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(13,19,33,0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 32px;
+      z-index: 100;
+    }
+    .pause-overlay.visible { display: flex; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="score">Score: <span id="score">0</span></div>
+      <div class="lives">Lives: <span id="lives">3</span></div>
+    </div>
+    <canvas id="canvas"></canvas>
+    <div class="controls">
+      <div class="ctrl-btn" id="leftBtn">&#9664;</div>
+      <div class="ctrl-btn fire-btn" id="fireBtn">FIRE</div>
+      <div class="ctrl-btn" id="rightBtn">&#9654;</div>
+    </div>
+  </div>
+
+  <div class="start-overlay" id="startOverlay">
+    <div class="plane-emoji">✈️</div>
+    <h1>Sky Shooter</h1>
+    <p>Shoot enemy planes!<br>Avoid getting hit!</p>
+    <button class="btn" id="startBtn">Start Game</button>
+  </div>
+
+  <div class="gameover-overlay hidden" id="gameoverOverlay">
+    <div class="plane-emoji">💥</div>
+    <h2>Game Over</h2>
+    <div class="final-score"><span id="finalScore">0</span></div>
+    <button class="btn" id="retryBtn">Play Again</button>
+  </div>
+
+  <div class="pause-overlay" id="pauseOverlay">PAUSED</div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const finalScoreEl = document.getElementById('finalScore');
+    const startOverlay = document.getElementById('startOverlay');
+    const gameoverOverlay = document.getElementById('gameoverOverlay');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+
+    let score = 0;
+    let lives = 3;
+    let player = { x: 0, y: 0, width: 40, height: 50 };
+    let bullets = [];
+    let enemies = [];
+    let particles = [];
+    let gameRunning = false;
+    let spawnTimer = 0;
+    let playerMoving = 0;
+    let canFire = true;
+
+    function resize() {
+      canvas.width = Math.min(window.innerWidth - 20, 360);
+      canvas.height = Math.min(window.innerHeight * 0.55, 450);
+      player.x = canvas.width / 2 - player.width / 2;
+      player.y = canvas.height - 70;
+    }
+
+    function drawPlayer() {
+      const x = player.x + player.width / 2;
+      const y = player.y + player.height / 2;
+
+      // Body
+      ctx.fillStyle = '#14B8A6';
+      ctx.beginPath();
+      ctx.moveTo(x, y - player.height / 2);
+      ctx.lineTo(x - player.width / 2, y + player.height / 2);
+      ctx.lineTo(x - player.width / 4, y + player.height / 3);
+      ctx.lineTo(x + player.width / 4, y + player.height / 3);
+      ctx.lineTo(x + player.width / 2, y + player.height / 2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Wings
+      ctx.fillStyle = '#0D9488';
+      ctx.fillRect(x - player.width / 2 - 10, y, 20, 8);
+      ctx.fillRect(x + player.width / 2 - 10, y, 20, 8);
+
+      // Cockpit
+      ctx.fillStyle = '#60A5FA';
+      ctx.beginPath();
+      ctx.ellipse(x, y - 5, 6, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawEnemy(e) {
+      const x = e.x + e.width / 2;
+      const y = e.y + e.height / 2;
+
+      // Body (inverted)
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath();
+      ctx.moveTo(x, y + e.height / 2);
+      ctx.lineTo(x - e.width / 2, y - e.height / 2);
+      ctx.lineTo(x - e.width / 4, y - e.height / 3);
+      ctx.lineTo(x + e.width / 4, y - e.height / 3);
+      ctx.lineTo(x + e.width / 2, y - e.height / 2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Wings
+      ctx.fillStyle = '#DC2626';
+      ctx.fillRect(x - e.width / 2 - 8, y - 5, 16, 6);
+      ctx.fillRect(x + e.width / 2 - 8, y - 5, 16, 6);
+    }
+
+    function spawnEnemy() {
+      enemies.push({
+        x: Math.random() * (canvas.width - 35),
+        y: -45,
+        width: 35,
+        height: 40,
+        speed: 2 + Math.random() * 2 + score / 500
+      });
+    }
+
+    function fire() {
+      if (!canFire || !gameRunning) return;
+      bullets.push({
+        x: player.x + player.width / 2 - 3,
+        y: player.y,
+        width: 6,
+        height: 15
+      });
+      canFire = false;
+      setTimeout(() => canFire = true, 200);
+    }
+
+    function createExplosion(x, y) {
+      for (let i = 0; i < 8; i++) {
+        particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 8,
+          vy: (Math.random() - 0.5) * 8,
+          life: 30,
+          color: Math.random() > 0.5 ? '#F59E0B' : '#EF4444'
+        });
+      }
+    }
+
+    function update() {
+      if (window.GameSDK?.isPaused()) return;
+
+      // Player movement
+      player.x += playerMoving * 6;
+      player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
+
+      // Spawn enemies
+      spawnTimer++;
+      if (spawnTimer > Math.max(50 - score / 100, 20)) {
+        spawnEnemy();
+        spawnTimer = 0;
+      }
+
+      // Update bullets
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        bullets[i].y -= 10;
+        if (bullets[i].y < -20) bullets.splice(i, 1);
+      }
+
+      // Update enemies
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        enemies[i].y += enemies[i].speed;
+
+        // Check bullet collision
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          if (checkCollision(bullets[j], enemies[i])) {
+            createExplosion(enemies[i].x + enemies[i].width / 2, enemies[i].y + enemies[i].height / 2);
+            enemies.splice(i, 1);
+            bullets.splice(j, 1);
+            score += 10;
+            scoreEl.textContent = score;
+            if (window.GameSDK) window.GameSDK.setScore(score);
+            break;
+          }
+        }
+
+        if (!enemies[i]) continue;
+
+        // Check player collision
+        if (checkCollision(player, enemies[i])) {
+          createExplosion(enemies[i].x + enemies[i].width / 2, enemies[i].y + enemies[i].height / 2);
+          enemies.splice(i, 1);
+          lives--;
+          livesEl.textContent = lives;
+          if (lives <= 0) {
+            gameOver();
+            return;
+          }
+          continue;
+        }
+
+        // Enemy passed
+        if (enemies[i] && enemies[i].y > canvas.height) {
+          enemies.splice(i, 1);
+        }
+      }
+
+      // Update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        particles[i].x += particles[i].vx;
+        particles[i].y += particles[i].vy;
+        particles[i].life--;
+        if (particles[i].life <= 0) particles.splice(i, 1);
+      }
+    }
+
+    function checkCollision(a, b) {
+      return a.x < b.x + b.width &&
+             a.x + a.width > b.x &&
+             a.y < b.y + b.height &&
+             a.y + a.height > b.y;
+    }
+
+    function draw() {
+      // Background
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, '#0a1628');
+      gradient.addColorStop(1, '#1a2d4a');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Stars
+      ctx.fillStyle = '#FFF';
+      for (let i = 0; i < 40; i++) {
+        const x = (i * 97.3 + Date.now() * 0.01) % canvas.width;
+        const y = (i * 53.7) % canvas.height;
+        ctx.globalAlpha = 0.3 + Math.sin(Date.now() * 0.005 + i) * 0.3;
+        ctx.beginPath();
+        ctx.arc(x, y, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Clouds (decorative)
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      for (let i = 0; i < 3; i++) {
+        const x = (i * 150 + Date.now() * 0.02) % (canvas.width + 100) - 50;
+        const y = 50 + i * 80;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 40, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Bullets
+      ctx.fillStyle = '#FCD34D';
+      bullets.forEach(b => {
+        ctx.fillRect(b.x, b.y, b.width, b.height);
+      });
+
+      // Enemies
+      enemies.forEach(drawEnemy);
+
+      // Player
+      drawPlayer();
+
+      // Particles
+      particles.forEach(p => {
+        ctx.globalAlpha = p.life / 30;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    function gameLoop() {
+      if (gameRunning) {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+      }
+    }
+
+    function gameOver() {
+      gameRunning = false;
+      finalScoreEl.textContent = score;
+      gameoverOverlay.classList.remove('hidden');
+      if (window.GameSDK) {
+        window.GameSDK.gameOver(score >= 100 ? 'completed' : 'failed', { score, enemiesDestroyed: Math.floor(score / 10) });
+      }
+    }
+
+    function startGame() {
+      startOverlay.classList.add('hidden');
+      gameoverOverlay.classList.add('hidden');
+      score = 0;
+      lives = 3;
+      bullets = [];
+      enemies = [];
+      particles = [];
+      spawnTimer = 0;
+      scoreEl.textContent = 0;
+      livesEl.textContent = 3;
+      resize();
+      gameRunning = true;
+      if (window.GameSDK) window.GameSDK.setScore(0);
+      gameLoop();
+    }
+
+    // Controls
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+    const fireBtn = document.getElementById('fireBtn');
+
+    leftBtn.addEventListener('touchstart', (e) => { e.preventDefault(); playerMoving = -1; });
+    leftBtn.addEventListener('touchend', (e) => { e.preventDefault(); playerMoving = 0; });
+    leftBtn.addEventListener('mousedown', () => playerMoving = -1);
+    leftBtn.addEventListener('mouseup', () => playerMoving = 0);
+
+    rightBtn.addEventListener('touchstart', (e) => { e.preventDefault(); playerMoving = 1; });
+    rightBtn.addEventListener('touchend', (e) => { e.preventDefault(); playerMoving = 0; });
+    rightBtn.addEventListener('mousedown', () => playerMoving = 1);
+    rightBtn.addEventListener('mouseup', () => playerMoving = 0);
+
+    fireBtn.addEventListener('touchstart', (e) => { e.preventDefault(); fire(); });
+    fireBtn.addEventListener('click', fire);
+
+    // Keyboard
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') playerMoving = -1;
+      if (e.key === 'ArrowRight') playerMoving = 1;
+      if (e.key === ' ') fire();
+    });
+    document.addEventListener('keyup', () => playerMoving = 0);
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('retryBtn').addEventListener('click', startGame);
+
+    // SDK integration
+    window.addEventListener('gamesdk:pause', () => pauseOverlay.classList.add('visible'));
+    window.addEventListener('gamesdk:resume', () => pauseOverlay.classList.remove('visible'));
+    window.addEventListener('resize', resize);
+
+    resize();
+    if (window.GameSDK) window.GameSDK.init();
+  </script>
+</body>
+</html>

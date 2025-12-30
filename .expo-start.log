@@ -1,0 +1,12 @@
+
+> app@1.0.0 start
+> expo start --non-interactive
+
+  --non-interactive is not supported, use $CI=1 instead
+Starting project at /Users/zakaria/Documents/GamenScroll/app
+› Port 8081 is running this app in another window
+  /Users/zakaria/Documents/GamenScroll/app (pid 47712)
+Input is required, but 'npx expo' is in non-interactive mode.
+Required input:
+> Use port 8083 instead?
+› Skipping dev server

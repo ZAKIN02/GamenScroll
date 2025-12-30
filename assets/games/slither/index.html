@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Slither</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0a0a1a;
+      overflow: hidden;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      height: 100dvh; /* Dynamic viewport height for mobile */
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: max(10px, env(safe-area-inset-top)) 15px 10px;
+      color: #fff;
+      font-size: clamp(14px, 4vw, 18px);
+      background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 10;
+    }
+    .score {
+      color: #4ade80;
+      font-weight: 700;
+      font-size: clamp(16px, 5vw, 22px);
+      text-shadow: 0 0 10px rgba(74, 222, 128, 0.5);
+    }
+    .length { color: #60a5fa; font-weight: 500; }
+    .rank {
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 700;
+    }
+    .game-area {
+      flex: 1;
+      width: 100%;
+      position: relative;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .controls {
+      position: absolute;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 20px;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .joystick-container {
+      position: relative;
+      pointer-events: auto;
+    }
+    .joystick {
+      width: clamp(80px, 25vw, 110px);
+      height: clamp(80px, 25vw, 110px);
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.15), rgba(255,255,255,0.05));
+      border: 2px solid rgba(255,255,255,0.2);
+      border-radius: 50%;
+      position: relative;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 4px 30px rgba(0,0,0,0.3), inset 0 0 20px rgba(255,255,255,0.05);
+      transition: transform 0.1s ease, border-color 0.2s;
+    }
+    .joystick.active {
+      transform: scale(1.05);
+      border-color: rgba(74, 222, 128, 0.5);
+      box-shadow: 0 4px 30px rgba(74, 222, 128, 0.2), inset 0 0 20px rgba(74, 222, 128, 0.1);
+    }
+    .joystick-knob {
+      width: 40%;
+      height: 40%;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.9), rgba(255,255,255,0.6));
+      border-radius: 50%;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+      transition: box-shadow 0.2s;
+    }
+    .joystick.active .joystick-knob {
+      background: radial-gradient(circle at 30% 30%, #4ade80, #22c55e);
+      box-shadow: 0 0 20px rgba(74, 222, 128, 0.6);
+    }
+    .boost-btn {
+      width: clamp(60px, 18vw, 80px);
+      height: clamp(60px, 18vw, 80px);
+      background: radial-gradient(circle at 30% 30%, rgba(239,68,68,0.4), rgba(239,68,68,0.2));
+      border: 3px solid rgba(239,68,68,0.6);
+      border-radius: 50%;
+      color: #fff;
+      font-size: clamp(10px, 3vw, 13px);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      align-self: flex-end;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 4px 20px rgba(239,68,68,0.2);
+      transition: all 0.15s ease;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    }
+    .boost-btn.active {
+      background: radial-gradient(circle at 30% 30%, rgba(239,68,68,0.9), rgba(239,68,68,0.7));
+      border-color: #ef4444;
+      transform: scale(0.95);
+      box-shadow: 0 0 30px rgba(239,68,68,0.5), inset 0 0 20px rgba(255,255,255,0.2);
+    }
+    .overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(10,10,26,0.98);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      z-index: 100;
+      padding: 20px;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .overlay h1 {
+      font-size: clamp(28px, 8vw, 42px);
+      margin-bottom: 10px;
+      background: linear-gradient(135deg, #4ade80, #22c55e);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: none;
+    }
+    .overlay p {
+      color: #94a3b8;
+      margin-bottom: 25px;
+      text-align: center;
+      font-size: clamp(13px, 3.5vw, 16px);
+      line-height: 1.7;
+      max-width: 300px;
+    }
+    .overlay .final-score {
+      font-size: clamp(42px, 12vw, 64px);
+      font-weight: 800;
+      background: linear-gradient(135deg, #4ade80, #22c55e);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin: 15px 0;
+    }
+    .overlay .final-length {
+      font-size: clamp(16px, 4vw, 20px);
+      color: #60a5fa;
+      margin-bottom: 10px;
+    }
+    .stats-row {
+      display: flex;
+      gap: 30px;
+      margin: 15px 0;
+    }
+    .stat {
+      text-align: center;
+    }
+    .stat-value {
+      font-size: clamp(20px, 6vw, 28px);
+      font-weight: 700;
+      color: #f59e0b;
+    }
+    .stat-label {
+      font-size: 12px;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .btn {
+      padding: clamp(14px, 4vw, 18px) clamp(36px, 10vw, 50px);
+      background: linear-gradient(135deg, #4ade80, #22c55e);
+      color: #0a0a1a;
+      border: none;
+      border-radius: 30px;
+      font-size: clamp(16px, 4.5vw, 20px);
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 25px;
+      box-shadow: 0 4px 20px rgba(74, 222, 128, 0.4);
+      transition: all 0.2s ease;
+      letter-spacing: 0.5px;
+    }
+    .btn:active {
+      transform: scale(0.96);
+      box-shadow: 0 2px 10px rgba(74, 222, 128, 0.3);
+    }
+    .hidden { display: none !important; }
+    .pause-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(10,10,26,0.95);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #4ade80;
+      font-size: clamp(28px, 8vw, 36px);
+      font-weight: 700;
+      z-index: 100;
+    }
+    .pause-overlay.visible { display: flex; }
+    .pause-overlay span {
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.7; transform: scale(0.98); }
+    }
+    /* Touch feedback ripple */
+    .ripple {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(74, 222, 128, 0.4);
+      transform: scale(0);
+      animation: ripple-anim 0.6s ease-out forwards;
+      pointer-events: none;
+    }
+    @keyframes ripple-anim {
+      to { transform: scale(2); opacity: 0; }
+    }
+    /* Combo indicator */
+    .combo {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 48px;
+      font-weight: 800;
+      color: #f59e0b;
+      text-shadow: 0 0 30px rgba(245, 158, 11, 0.8);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 50;
+    }
+    .combo.show {
+      animation: combo-pop 0.8s ease-out forwards;
+    }
+    @keyframes combo-pop {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+      20% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+      100% { opacity: 0; transform: translate(-50%, -60%) scale(1); }
+    }
+    /* Leaderboard mini */
+    .leaderboard {
+      position: absolute;
+      top: max(60px, calc(env(safe-area-inset-top) + 50px));
+      right: 10px;
+      background: rgba(0,0,0,0.6);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 11px;
+      color: #94a3b8;
+      backdrop-filter: blur(10px);
+      z-index: 15;
+    }
+    .leaderboard-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+      padding: 3px 0;
+    }
+    .leaderboard-item.you {
+      color: #4ade80;
+      font-weight: 600;
+    }
+    .leaderboard-item .name { max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="score">Score: <span id="score">0</span></div>
+      <div class="rank">#<span id="rank">1</span></div>
+      <div class="length">Length: <span id="length">10</span></div>
+    </div>
+    <div class="game-area">
+      <canvas id="canvas"></canvas>
+      <div class="leaderboard" id="leaderboard"></div>
+      <div class="controls">
+        <div class="joystick-container">
+          <div class="joystick" id="joystick">
+            <div class="joystick-knob" id="joystickKnob"></div>
+          </div>
+        </div>
+        <div class="boost-btn" id="boostBtn">BOOST</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="startOverlay">
+    <h1>SLITHER</h1>
+    <p>Collect glowing orbs to grow longer.<br>Don't crash into other snakes!<br>Use boost to speed up (costs length).</p>
+    <button class="btn" id="startBtn">PLAY</button>
+  </div>
+
+  <div class="overlay hidden" id="gameoverOverlay">
+    <h1>GAME OVER</h1>
+    <div class="final-score"><span id="finalScore">0</span></div>
+    <div class="stats-row">
+      <div class="stat">
+        <div class="stat-value" id="finalLength">0</div>
+        <div class="stat-label">Length</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="finalRank">#1</div>
+        <div class="stat-label">Rank</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="killCount">0</div>
+        <div class="stat-label">Kills</div>
+      </div>
+    </div>
+    <button class="btn" id="retryBtn">PLAY AGAIN</button>
+  </div>
+
+  <div class="pause-overlay" id="pauseOverlay"><span>PAUSED</span></div>
+  <div class="combo" id="combo"></div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const lengthEl = document.getElementById('length');
+    const rankEl = document.getElementById('rank');
+    const finalScoreEl = document.getElementById('finalScore');
+    const finalLengthEl = document.getElementById('finalLength');
+    const finalRankEl = document.getElementById('finalRank');
+    const killCountEl = document.getElementById('killCount');
+    const startOverlay = document.getElementById('startOverlay');
+    const gameoverOverlay = document.getElementById('gameoverOverlay');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    const leaderboardEl = document.getElementById('leaderboard');
+    const joystick = document.getElementById('joystick');
+    const joystickKnob = document.getElementById('joystickKnob');
+    const boostBtn = document.getElementById('boostBtn');
+    const comboEl = document.getElementById('combo');
+
+    // Game constants - optimized for mobile
+    const WORLD_SIZE = 2500;
+    const SECTION_SPACING = 7;
+    const INITIAL_SECTIONS = 10;
+    const SNAKE_RADIUS = 7;
+    const FOOD_RADIUS = 4;
+    const FOOD_COUNT = 200;
+    const BOT_COUNT = 8;
+
+    // Performance
+    let lastFrameTime = 0;
+    const TARGET_FPS = 60;
+    const FRAME_TIME = 1000 / TARGET_FPS;
+
+    // Game state
+    let gameRunning = false;
+    let score = 0;
+    let kills = 0;
+    let camera = { x: 0, y: 0 };
+    let player = null;
+    let bots = [];
+    let food = [];
+    let particles = [];
+    let joystickAngle = null;
+    let isBoosting = false;
+    let comboCount = 0;
+    let lastFoodTime = 0;
+
+    // Optimized Snake class
+    class Snake {
+      constructor(x, y, color, isPlayer = false, name = 'Bot') {
+        this.isPlayer = isPlayer;
+        this.name = name;
+        this.color = color;
+        this.headX = x;
+        this.headY = y;
+        this.angle = Math.random() * Math.PI * 2;
+        this.targetAngle = this.angle;
+        this.baseSpeed = 2.5;
+        this.boostSpeed = 5;
+        this.rotationSpeed = 0.12;
+        this.scale = 1;
+        this.headPath = [];
+        this.sections = [];
+        this.alive = true;
+
+        // Initialize
+        for (let i = 0; i < INITIAL_SECTIONS; i++) {
+          const dist = i * SECTION_SPACING;
+          const px = x - Math.cos(this.angle) * dist;
+          const py = y - Math.sin(this.angle) * dist;
+          this.headPath.push({ x: px, y: py });
+          this.sections.push({ x: px, y: py, radius: SNAKE_RADIUS });
+        }
+
+        // Bot AI
+        if (!isPlayer) {
+          this.turnDir = Math.random() > 0.5 ? 1 : -1;
+          this.turnTimer = Math.random() * 100;
+          this.targetFood = null;
+        }
+      }
+
+      get length() { return this.sections.length; }
+
+      update(deltaTime = 1) {
+        if (!this.alive) return;
+
+        // Smooth rotation
+        let angleDiff = this.targetAngle - this.angle;
+        while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+        while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+        this.angle += Math.sign(angleDiff) * Math.min(Math.abs(angleDiff), this.rotationSpeed * deltaTime);
+
+        // Speed with boost
+        const boosting = this.isPlayer ? isBoosting : false;
+        let speed = (boosting ? this.boostSpeed : this.baseSpeed) * this.scale * deltaTime;
+
+        // Boost costs length for player
+        if (boosting && this.isPlayer && this.sections.length > 5 && Math.random() < 0.02) {
+          this.shrink();
+        }
+
+        // Move head
+        this.headX += Math.cos(this.angle) * speed;
+        this.headY += Math.sin(this.angle) * speed;
+
+        // World wrap
+        if (this.headX < 0) this.headX += WORLD_SIZE;
+        if (this.headX > WORLD_SIZE) this.headX -= WORLD_SIZE;
+        if (this.headY < 0) this.headY += WORLD_SIZE;
+        if (this.headY > WORLD_SIZE) this.headY -= WORLD_SIZE;
+
+        // Update head path
+        this.headPath.unshift({ x: this.headX, y: this.headY });
+
+        // Position body sections along path
+        const spacing = SECTION_SPACING * this.scale;
+        let pathIdx = 0;
+        let accDist = 0;
+
+        for (let i = 0; i < this.sections.length; i++) {
+          const targetDist = (i + 1) * spacing;
+
+          while (pathIdx < this.headPath.length - 1 && accDist < targetDist) {
+            const dx = this.headPath[pathIdx + 1].x - this.headPath[pathIdx].x;
+            const dy = this.headPath[pathIdx + 1].y - this.headPath[pathIdx].y;
+            const segDist = Math.sqrt(dx * dx + dy * dy);
+
+            if (accDist + segDist >= targetDist) {
+              const t = (targetDist - accDist) / segDist;
+              this.sections[i].x = this.headPath[pathIdx].x + dx * t;
+              this.sections[i].y = this.headPath[pathIdx].y + dy * t;
+              break;
+            }
+            accDist += segDist;
+            pathIdx++;
+          }
+        }
+
+        // Trim path
+        const maxPath = this.sections.length * 4;
+        while (this.headPath.length > maxPath) this.headPath.pop();
+
+        // Bot AI
+        if (!this.isPlayer) this.updateAI();
+      }
+
+      updateAI() {
+        this.turnTimer -= 1;
+
+        // Find nearest food
+        if (!this.targetFood || Math.random() < 0.01) {
+          let nearestDist = Infinity;
+          for (const f of food) {
+            const dx = f.x - this.headX;
+            const dy = f.y - this.headY;
+            const dist = dx * dx + dy * dy;
+            if (dist < nearestDist) {
+              nearestDist = dist;
+              this.targetFood = f;
+            }
+          }
+        }
+
+        // Move toward food or wander
+        if (this.targetFood && Math.random() < 0.7) {
+          this.targetAngle = Math.atan2(
+            this.targetFood.y - this.headY,
+            this.targetFood.x - this.headX
+          );
+        } else if (this.turnTimer <= 0) {
+          this.turnDir *= -1;
+          this.turnTimer = 30 + Math.random() * 70;
+        }
+
+        this.targetAngle += this.turnDir * 0.015;
+
+        // Avoid edges
+        const margin = 200;
+        if (this.headX < margin) this.targetAngle = 0;
+        if (this.headX > WORLD_SIZE - margin) this.targetAngle = Math.PI;
+        if (this.headY < margin) this.targetAngle = Math.PI / 2;
+        if (this.headY > WORLD_SIZE - margin) this.targetAngle = -Math.PI / 2;
+      }
+
+      grow(amount = 1) {
+        for (let i = 0; i < amount; i++) {
+          const last = this.sections[this.sections.length - 1];
+          this.sections.push({ x: last.x, y: last.y, radius: SNAKE_RADIUS });
+        }
+        this.scale = Math.min(2.5, 1 + (this.sections.length - INITIAL_SECTIONS) * 0.003);
+      }
+
+      shrink() {
+        if (this.sections.length > 3) {
+          const removed = this.sections.pop();
+          spawnFood(removed.x, removed.y);
+          this.scale = Math.max(1, this.scale - 0.003);
+        }
+      }
+
+      checkFoodCollision(f) {
+        const r = SNAKE_RADIUS * this.scale + FOOD_RADIUS;
+        const dx = this.headX - f.x;
+        const dy = this.headY - f.y;
+        return dx * dx + dy * dy < r * r;
+      }
+
+      checkSnakeCollision(other) {
+        if (other === this || !other.alive) return false;
+        const headR = SNAKE_RADIUS * this.scale;
+
+        for (let i = 2; i < other.sections.length; i++) {
+          const sec = other.sections[i];
+          const secR = SNAKE_RADIUS * other.scale;
+          const dx = this.headX - sec.x;
+          const dy = this.headY - sec.y;
+          const hitR = (headR + secR) * 0.85;
+          if (dx * dx + dy * dy < hitR * hitR) return true;
+        }
+        return false;
+      }
+
+      die() {
+        this.alive = false;
+        // Spawn food from body
+        for (let i = 0; i < this.sections.length; i += 2) {
+          spawnFood(this.sections[i].x + (Math.random() - 0.5) * 20,
+                    this.sections[i].y + (Math.random() - 0.5) * 20);
+        }
+        // Particles
+        for (let i = 0; i < 20; i++) {
+          particles.push({
+            x: this.headX,
+            y: this.headY,
+            vx: (Math.random() - 0.5) * 8,
+            vy: (Math.random() - 0.5) * 8,
+            life: 60,
+            color: this.color,
+            size: 4 + Math.random() * 4
+          });
+        }
+      }
+
+      draw(ctx, camX, camY) {
+        if (!this.alive) return;
+
+        const toScreen = (x, y) => ({
+          x: x - camX + canvas.width / 2,
+          y: y - camY + canvas.height / 2
+        });
+
+        // Draw glow trail for player
+        if (this.isPlayer && isBoosting) {
+          ctx.save();
+          ctx.globalAlpha = 0.3;
+          for (let i = 0; i < Math.min(this.sections.length, 10); i++) {
+            const sec = this.sections[i];
+            const pos = toScreen(sec.x, sec.y);
+            const r = SNAKE_RADIUS * this.scale * (1 - i * 0.08);
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, r * 2, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Draw body (back to front)
+        for (let i = this.sections.length - 1; i >= 0; i--) {
+          const sec = this.sections[i];
+          const pos = toScreen(sec.x, sec.y);
+          if (pos.x < -50 || pos.x > canvas.width + 50 || pos.y < -50 || pos.y > canvas.height + 50) continue;
+
+          const r = SNAKE_RADIUS * this.scale;
+          const gradient = ctx.createRadialGradient(pos.x - r * 0.3, pos.y - r * 0.3, 0, pos.x, pos.y, r);
+          gradient.addColorStop(0, this.lighten(this.color, 40));
+          gradient.addColorStop(0.7, this.color);
+          gradient.addColorStop(1, this.darken(this.color, 20));
+
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = gradient;
+          ctx.fill();
+        }
+
+        // Draw head
+        const headPos = toScreen(this.headX, this.headY);
+        const hr = SNAKE_RADIUS * this.scale * 1.3;
+
+        const headGrad = ctx.createRadialGradient(headPos.x - hr * 0.2, headPos.y - hr * 0.2, 0, headPos.x, headPos.y, hr);
+        headGrad.addColorStop(0, this.lighten(this.color, 50));
+        headGrad.addColorStop(0.6, this.color);
+        headGrad.addColorStop(1, this.darken(this.color, 15));
+
+        ctx.beginPath();
+        ctx.arc(headPos.x, headPos.y, hr, 0, Math.PI * 2);
+        ctx.fillStyle = headGrad;
+        ctx.fill();
+
+        // Eyes
+        const eyeDist = hr * 0.5;
+        const eyeR = hr * 0.35;
+        const eyeAngles = [this.angle - 0.5, this.angle + 0.5];
+
+        eyeAngles.forEach(ea => {
+          const ex = headPos.x + Math.cos(ea) * eyeDist;
+          const ey = headPos.y + Math.sin(ea) * eyeDist;
+
+          // White
+          ctx.beginPath();
+          ctx.arc(ex, ey, eyeR, 0, Math.PI * 2);
+          ctx.fillStyle = '#fff';
+          ctx.fill();
+
+          // Pupil
+          const px = ex + Math.cos(this.angle) * eyeR * 0.3;
+          const py = ey + Math.sin(this.angle) * eyeR * 0.3;
+          ctx.beginPath();
+          ctx.arc(px, py, eyeR * 0.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#111';
+          ctx.fill();
+
+          // Highlight
+          ctx.beginPath();
+          ctx.arc(ex - eyeR * 0.2, ey - eyeR * 0.2, eyeR * 0.2, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.8)';
+          ctx.fill();
+        });
+      }
+
+      lighten(color, pct) {
+        const num = parseInt(color.replace('#', ''), 16);
+        const amt = Math.round(2.55 * pct);
+        const R = Math.min(255, (num >> 16) + amt);
+        const G = Math.min(255, ((num >> 8) & 0xFF) + amt);
+        const B = Math.min(255, (num & 0xFF) + amt);
+        return `rgb(${R},${G},${B})`;
+      }
+
+      darken(color, pct) {
+        const num = parseInt(color.replace('#', ''), 16);
+        const amt = Math.round(2.55 * pct);
+        const R = Math.max(0, (num >> 16) - amt);
+        const G = Math.max(0, ((num >> 8) & 0xFF) - amt);
+        const B = Math.max(0, (num & 0xFF) - amt);
+        return `rgb(${R},${G},${B})`;
+      }
+    }
+
+    // Food class
+    class Food {
+      constructor(x, y, value = 1) {
+        this.x = x;
+        this.y = y;
+        this.value = value;
+        this.color = this.randomColor();
+        this.pulse = Math.random() * Math.PI * 2;
+        this.baseRadius = FOOD_RADIUS * (0.8 + value * 0.4);
+      }
+
+      randomColor() {
+        const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#8b5cf6', '#ec4899', '#f43f5e'];
+        return colors[Math.floor(Math.random() * colors.length)];
+      }
+
+      update() { this.pulse += 0.12; }
+
+      draw(ctx, camX, camY) {
+        const sx = this.x - camX + canvas.width / 2;
+        const sy = this.y - camY + canvas.height / 2;
+        if (sx < -30 || sx > canvas.width + 30 || sy < -30 || sy > canvas.height + 30) return;
+
+        const pulseScale = 1 + Math.sin(this.pulse) * 0.25;
+        const r = this.baseRadius * pulseScale;
+
+        // Glow
+        const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 3);
+        glow.addColorStop(0, this.color + 'cc');
+        glow.addColorStop(0.4, this.color + '40');
+        glow.addColorStop(1, 'transparent');
+        ctx.beginPath();
+        ctx.arc(sx, sy, r * 3, 0, Math.PI * 2);
+        ctx.fillStyle = glow;
+        ctx.fill();
+
+        // Core
+        const core = ctx.createRadialGradient(sx - r * 0.3, sy - r * 0.3, 0, sx, sy, r);
+        core.addColorStop(0, '#fff');
+        core.addColorStop(0.3, this.color);
+        core.addColorStop(1, this.color);
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = core;
+        ctx.fill();
+      }
+    }
+
+    function resize() {
+      canvas.width = canvas.offsetWidth * (window.devicePixelRatio || 1);
+      canvas.height = canvas.offsetHeight * (window.devicePixelRatio || 1);
+      ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+    }
+
+    function spawnFood(x, y, value = 1) {
+      food.push(new Food(
+        x ?? Math.random() * WORLD_SIZE,
+        y ?? Math.random() * WORLD_SIZE,
+        value
+      ));
+    }
+
+    function spawnBot() {
+      const colors = ['#ef4444', '#f97316', '#eab308', '#06b6d4', '#8b5cf6', '#ec4899', '#14b8a6', '#f43f5e'];
+      const names = ['Slick', 'Viper', 'Shadow', 'Blaze', 'Frost', 'Phantom', 'Storm', 'Nova'];
+      const bot = new Snake(
+        100 + Math.random() * (WORLD_SIZE - 200),
+        100 + Math.random() * (WORLD_SIZE - 200),
+        colors[Math.floor(Math.random() * colors.length)],
+        false,
+        names[Math.floor(Math.random() * names.length)]
+      );
+      // Random starting size
+      const extraSections = Math.floor(Math.random() * 20);
+      for (let i = 0; i < extraSections; i++) bot.grow();
+      bots.push(bot);
+    }
+
+    function init() {
+      player = new Snake(WORLD_SIZE / 2, WORLD_SIZE / 2, '#4ade80', true, 'You');
+      camera.x = player.headX;
+      camera.y = player.headY;
+
+      bots = [];
+      for (let i = 0; i < BOT_COUNT; i++) spawnBot();
+
+      food = [];
+      for (let i = 0; i < FOOD_COUNT; i++) spawnFood();
+
+      particles = [];
+      score = 0;
+      kills = 0;
+      comboCount = 0;
+      updateUI();
+    }
+
+    function updateUI() {
+      scoreEl.textContent = score;
+      lengthEl.textContent = player ? player.length : 0;
+
+      // Calculate rank
+      const allSnakes = [player, ...bots].filter(s => s && s.alive);
+      allSnakes.sort((a, b) => b.length - a.length);
+      const rank = allSnakes.indexOf(player) + 1;
+      rankEl.textContent = rank;
+
+      // Update leaderboard
+      updateLeaderboard(allSnakes);
+    }
+
+    function updateLeaderboard(snakes) {
+      const top5 = snakes.slice(0, 5);
+      leaderboardEl.innerHTML = top5.map((s, i) => `
+        <div class="leaderboard-item ${s.isPlayer ? 'you' : ''}">
+          <span class="name">${i + 1}. ${s.name}</span>
+          <span>${s.length}</span>
+        </div>
+      `).join('');
+    }
+
+    function showCombo(count) {
+      comboEl.textContent = `${count}x COMBO!`;
+      comboEl.classList.remove('show');
+      void comboEl.offsetWidth; // Trigger reflow
+      comboEl.classList.add('show');
+    }
+
+    function update(deltaTime) {
+      if (window.GameSDK?.isPaused()) return;
+
+      const dt = Math.min(deltaTime / 16.67, 2); // Normalize to 60fps
+
+      // Player direction from joystick
+      if (joystickAngle !== null) {
+        player.targetAngle = joystickAngle;
+      }
+
+      // Update snakes
+      player.update(dt);
+      bots.forEach(bot => bot.update(dt));
+
+      // Smooth camera
+      camera.x += (player.headX - camera.x) * 0.08 * dt;
+      camera.y += (player.headY - camera.y) * 0.08 * dt;
+
+      // Update food
+      food.forEach(f => f.update());
+
+      // Player eats food
+      const now = Date.now();
+      for (let i = food.length - 1; i >= 0; i--) {
+        if (player.checkFoodCollision(food[i])) {
+          const f = food[i];
+          food.splice(i, 1);
+          player.grow(f.value);
+          score += 10 * f.value;
+
+          // Combo system
+          if (now - lastFoodTime < 500) {
+            comboCount++;
+            if (comboCount >= 3) {
+              score += comboCount * 5;
+              showCombo(comboCount);
+              if (window.GameSDK) window.GameSDK.haptic('light');
+            }
+          } else {
+            comboCount = 1;
+          }
+          lastFoodTime = now;
+
+          updateUI();
+          if (window.GameSDK) window.GameSDK.setScore(score);
+          spawnFood();
+        }
+      }
+
+      // Bots eat food
+      bots.forEach(bot => {
+        if (!bot.alive) return;
+        for (let i = food.length - 1; i >= 0; i--) {
+          if (bot.checkFoodCollision(food[i])) {
+            bot.grow(food[i].value);
+            food.splice(i, 1);
+            spawnFood();
+          }
+        }
+      });
+
+      // Player collision
+      for (const bot of bots) {
+        if (player.checkSnakeCollision(bot)) {
+          player.die();
+          if (window.GameSDK) {
+            window.GameSDK.haptic('error');
+            window.GameSDK.screenShake(8, 300);
+          }
+          gameOver();
+          return;
+        }
+      }
+
+      // Bot collisions
+      for (let i = bots.length - 1; i >= 0; i--) {
+        const bot = bots[i];
+        if (!bot.alive) continue;
+
+        // Bot hits player
+        if (bot.checkSnakeCollision(player)) {
+          bot.die();
+          kills++;
+          score += bot.length * 2;
+          updateUI();
+          if (window.GameSDK) {
+            window.GameSDK.setScore(score);
+            window.GameSDK.haptic('success');
+          }
+        }
+
+        // Bot hits other bots
+        for (const other of bots) {
+          if (bot.checkSnakeCollision(other)) {
+            bot.die();
+            break;
+          }
+        }
+      }
+
+      // Remove dead bots and respawn
+      bots = bots.filter(b => b.alive);
+      while (bots.length < BOT_COUNT) spawnBot();
+
+      // Update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= 0.95;
+        p.vy *= 0.95;
+        p.life--;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+    }
+
+    function draw() {
+      const w = canvas.width / (window.devicePixelRatio || 1);
+      const h = canvas.height / (window.devicePixelRatio || 1);
+
+      // Clear with gradient background
+      const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h));
+      bgGrad.addColorStop(0, '#0f0f2a');
+      bgGrad.addColorStop(1, '#050510');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Grid
+      ctx.strokeStyle = '#1a1a3a';
+      ctx.lineWidth = 1;
+      const gridSize = 60;
+      const offX = (-camera.x % gridSize + w / 2) % gridSize;
+      const offY = (-camera.y % gridSize + h / 2) % gridSize;
+
+      ctx.beginPath();
+      for (let x = offX - gridSize; x < w + gridSize; x += gridSize) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+      }
+      for (let y = offY - gridSize; y < h + gridSize; y += gridSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+      }
+      ctx.stroke();
+
+      // Food
+      food.forEach(f => f.draw(ctx, camera.x, camera.y));
+
+      // Bots
+      bots.forEach(bot => bot.draw(ctx, camera.x, camera.y));
+
+      // Player
+      if (player && player.alive) {
+        player.draw(ctx, camera.x, camera.y);
+      }
+
+      // Particles
+      particles.forEach(p => {
+        const sx = p.x - camera.x + w / 2;
+        const sy = p.y - camera.y + h / 2;
+        ctx.globalAlpha = p.life / 60;
+        ctx.beginPath();
+        ctx.arc(sx, sy, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      // Minimap
+      drawMinimap(w, h);
+    }
+
+    function drawMinimap(w, h) {
+      const size = Math.min(w, h) * 0.15;
+      const mx = 10;
+      const my = h - size - 10 - (parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0);
+      const scale = size / WORLD_SIZE;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(mx, my, size, size);
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.strokeRect(mx, my, size, size);
+
+      // Bots
+      ctx.fillStyle = '#ef4444';
+      bots.forEach(bot => {
+        if (!bot.alive) return;
+        ctx.beginPath();
+        ctx.arc(mx + bot.headX * scale, my + bot.headY * scale, 2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Player
+      if (player && player.alive) {
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.arc(mx + player.headX * scale, my + player.headY * scale, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function gameLoop(timestamp) {
+      if (!gameRunning) return;
+
+      const deltaTime = timestamp - lastFrameTime;
+      lastFrameTime = timestamp;
+
+      update(deltaTime);
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    function gameOver() {
+      gameRunning = false;
+      finalScoreEl.textContent = score;
+      finalLengthEl.textContent = player.length;
+      killCountEl.textContent = kills;
+
+      const allSnakes = [player, ...bots];
+      allSnakes.sort((a, b) => b.length - a.length);
+      finalRankEl.textContent = '#' + (allSnakes.indexOf(player) + 1);
+
+      gameoverOverlay.classList.remove('hidden');
+      if (window.GameSDK) {
+        window.GameSDK.gameOver(score >= 500 ? 'completed' : 'failed', { score, length: player.length, kills });
+      }
+    }
+
+    function startGame() {
+      startOverlay.classList.add('hidden');
+      gameoverOverlay.classList.add('hidden');
+      resize();
+      init();
+      gameRunning = true;
+      lastFrameTime = performance.now();
+      if (window.GameSDK) window.GameSDK.setScore(0);
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Enhanced joystick with visual feedback
+    let joystickActive = false;
+    let joystickTouchId = null;
+
+    function handleJoystickStart(clientX, clientY, touchId) {
+      joystickActive = true;
+      joystickTouchId = touchId;
+      joystick.classList.add('active');
+      updateJoystickPosition(clientX, clientY);
+      if (window.GameSDK) window.GameSDK.haptic('selection');
+    }
+
+    function updateJoystickPosition(clientX, clientY) {
+      const rect = joystick.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      let dx = clientX - centerX;
+      let dy = clientY - centerY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const maxDist = rect.width / 2 - 15;
+
+      if (dist > maxDist) {
+        dx = (dx / dist) * maxDist;
+        dy = (dy / dist) * maxDist;
+      }
+
+      joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+
+      if (dist > 10) {
+        joystickAngle = Math.atan2(dy, dx);
+      }
+    }
+
+    function resetJoystick() {
+      joystickActive = false;
+      joystickTouchId = null;
+      joystick.classList.remove('active');
+      joystickKnob.style.transform = 'translate(-50%, -50%)';
+    }
+
+    // Touch events for joystick
+    joystick.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const touch = e.changedTouches[0];
+      handleJoystickStart(touch.clientX, touch.clientY, touch.identifier);
+    }, { passive: false });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!joystickActive) return;
+      for (const touch of e.changedTouches) {
+        if (touch.identifier === joystickTouchId) {
+          e.preventDefault();
+          updateJoystickPosition(touch.clientX, touch.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    document.addEventListener('touchend', (e) => {
+      for (const touch of e.changedTouches) {
+        if (touch.identifier === joystickTouchId) {
+          resetJoystick();
+          break;
+        }
+      }
+    });
+
+    // Mouse fallback for joystick
+    joystick.addEventListener('mousedown', (e) => {
+      handleJoystickStart(e.clientX, e.clientY, 'mouse');
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (joystickActive && joystickTouchId === 'mouse') {
+        updateJoystickPosition(e.clientX, e.clientY);
+      }
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (joystickTouchId === 'mouse') resetJoystick();
+    });
+
+    // Boost button
+    let boostTouchId = null;
+
+    boostBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      boostTouchId = e.changedTouches[0].identifier;
+      isBoosting = true;
+      boostBtn.classList.add('active');
+      if (window.GameSDK) window.GameSDK.haptic('medium');
+    }, { passive: false });
+
+    document.addEventListener('touchend', (e) => {
+      for (const touch of e.changedTouches) {
+        if (touch.identifier === boostTouchId) {
+          isBoosting = false;
+          boostBtn.classList.remove('active');
+          boostTouchId = null;
+          break;
+        }
+      }
+    });
+
+    boostBtn.addEventListener('mousedown', () => {
+      isBoosting = true;
+      boostBtn.classList.add('active');
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (isBoosting) {
+        isBoosting = false;
+        boostBtn.classList.remove('active');
+      }
+    });
+
+    // Keyboard
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        isBoosting = true;
+        boostBtn.classList.add('active');
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        isBoosting = false;
+        boostBtn.classList.remove('active');
+      }
+    });
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('retryBtn').addEventListener('click', startGame);
+
+    // SDK
+    window.addEventListener('gamesdk:pause', () => pauseOverlay.classList.add('visible'));
+    window.addEventListener('gamesdk:resume', () => pauseOverlay.classList.remove('visible'));
+    window.addEventListener('resize', resize);
+
+    // Handle safe area for CSS
+    document.documentElement.style.setProperty('--sab', `${parseInt(getComputedStyle(document.documentElement).getPropertyValue('env(safe-area-inset-bottom)')) || 0}px`);
+
+    resize();
+    if (window.GameSDK) window.GameSDK.init();
+  </script>
+</body>
+</html>

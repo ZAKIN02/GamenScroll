@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Brick Break</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0D1321;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      touch-action: none;
+    }
+    canvas { display: block; }
+    .score-overlay {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 24px;
+      font-weight: bold;
+      color: #14B8A6;
+    }
+    .paused-overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(13, 19, 33, 0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      color: #14B8A6;
+    }
+    .paused-overlay.active { display: flex; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="score-overlay">Score: <span id="score">0</span></div>
+  <div class="paused-overlay" id="pauseOverlay">PAUSED</div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    let width, height;
+    let paused = false;
+    let gameOver = false;
+    let score = 0;
+
+    // Paddle
+    let paddle = { x: 0, width: 100, height: 15 };
+    const PADDLE_Y_OFFSET = 40;
+
+    // Ball
+    let ball = { x: 0, y: 0, vx: 5, vy: -5, radius: 10 };
+
+    // Bricks
+    const BRICK_ROWS = 5;
+    const BRICK_COLS = 8;
+    const BRICK_HEIGHT = 25;
+    const BRICK_GAP = 4;
+    let bricks = [];
+    const BRICK_COLORS = ['#EF4444', '#F97316', '#F59E0B', '#14B8A6', '#8B5CF6'];
+
+    function resize() {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+      paddle.x = width / 2 - paddle.width / 2;
+      initBricks();
+      resetBall();
+    }
+
+    function initBricks() {
+      bricks = [];
+      const brickWidth = (width - BRICK_GAP * (BRICK_COLS + 1)) / BRICK_COLS;
+      for (let r = 0; r < BRICK_ROWS; r++) {
+        for (let c = 0; c < BRICK_COLS; c++) {
+          bricks.push({
+            x: BRICK_GAP + c * (brickWidth + BRICK_GAP),
+            y: 60 + r * (BRICK_HEIGHT + BRICK_GAP),
+            width: brickWidth,
+            height: BRICK_HEIGHT,
+            color: BRICK_COLORS[r % BRICK_COLORS.length],
+            alive: true
+          });
+        }
+      }
+    }
+
+    function resetBall() {
+      ball.x = width / 2;
+      ball.y = height - PADDLE_Y_OFFSET - paddle.height - 50;
+      ball.vx = (Math.random() > 0.5 ? 1 : -1) * 4;
+      ball.vy = -5;
+    }
+
+    function updateScore() {
+      document.getElementById('score').textContent = score;
+      if (window.GameSDK) window.GameSDK.setScore(score);
+    }
+
+    function update() {
+      if (paused || gameOver) return;
+
+      // Move ball
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+
+      // Wall collision
+      if (ball.x < ball.radius || ball.x > width - ball.radius) ball.vx *= -1;
+      if (ball.y < ball.radius) ball.vy *= -1;
+
+      // Bottom - lose
+      if (ball.y > height) {
+        gameOver = true;
+        if (window.GameSDK) window.GameSDK.gameOver('failed', { bricksLeft: bricks.filter(b => b.alive).length });
+        return;
+      }
+
+      // Paddle collision
+      const paddleY = height - PADDLE_Y_OFFSET - paddle.height;
+      if (ball.y + ball.radius > paddleY && ball.y < paddleY + paddle.height) {
+        if (ball.x > paddle.x && ball.x < paddle.x + paddle.width) {
+          ball.vy *= -1;
+          const hitPos = (ball.x - paddle.x) / paddle.width;
+          ball.vx = (hitPos - 0.5) * 10;
+        }
+      }
+
+      // Brick collision
+      for (let brick of bricks) {
+        if (!brick.alive) continue;
+        if (ball.x > brick.x && ball.x < brick.x + brick.width &&
+            ball.y > brick.y && ball.y < brick.y + brick.height) {
+          brick.alive = false;
+          ball.vy *= -1;
+          score += 10;
+          updateScore();
+        }
+      }
+
+      // Win check
+      if (bricks.every(b => !b.alive)) {
+        gameOver = true;
+        if (window.GameSDK) window.GameSDK.gameOver('completed', { score });
+      }
+    }
+
+    function draw() {
+      ctx.fillStyle = '#0D1321';
+      ctx.fillRect(0, 0, width, height);
+
+      // Bricks
+      for (let brick of bricks) {
+        if (!brick.alive) continue;
+        ctx.fillStyle = brick.color;
+        ctx.fillRect(brick.x, brick.y, brick.width, brick.height);
+      }
+
+      // Paddle
+      ctx.fillStyle = '#14B8A6';
+      ctx.fillRect(paddle.x, height - PADDLE_Y_OFFSET - paddle.height, paddle.width, paddle.height);
+
+      // Ball
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Game over
+      if (gameOver) {
+        ctx.fillStyle = 'rgba(13, 19, 33, 0.8)';
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = bricks.every(b => !b.alive) ? '#14B8A6' : '#EF4444';
+        ctx.font = 'bold 32px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(bricks.every(b => !b.alive) ? 'You Win!' : 'Game Over', width / 2, height / 2);
+      }
+    }
+
+    function gameLoop() {
+      update();
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Touch/mouse control
+    function movePaddle(clientX) {
+      paddle.x = Math.max(0, Math.min(width - paddle.width, clientX - paddle.width / 2));
+    }
+
+    document.addEventListener('touchmove', e => {
+      e.preventDefault();
+      movePaddle(e.touches[0].clientX);
+    }, { passive: false });
+
+    document.addEventListener('mousemove', e => movePaddle(e.clientX));
+
+    // SDK events
+    window.addEventListener('gamesdk:pause', () => {
+      paused = true;
+      document.getElementById('pauseOverlay').classList.add('active');
+    });
+    window.addEventListener('gamesdk:resume', () => {
+      paused = false;
+      document.getElementById('pauseOverlay').classList.remove('active');
+    });
+
+    window.addEventListener('resize', resize);
+    resize();
+    gameLoop();
+  </script>
+</body>
+</html>

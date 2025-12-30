@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Chimp Test</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0D1321;
+      overflow: hidden;
+      touch-action: manipulation;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      padding: 20px;
+    }
+    .header {
+      color: #fff;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .header h2 { font-size: 18px; color: #8B93A8; margin-bottom: 5px; }
+    .level { color: #14B8A6; font-size: 28px; font-weight: bold; }
+    .grid {
+      display: grid;
+      gap: 8px;
+      width: min(85vw, 70vh, 320px);
+      aspect-ratio: 1;
+    }
+    .cell {
+      background: #1A1D26;
+      border: 2px solid #2A2F3C;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: bold;
+      color: #fff;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .cell:active { transform: scale(0.95); }
+    .cell.number { background: #14B8A6; border-color: #14B8A6; }
+    .cell.hidden { background: #14B8A6; border-color: #14B8A6; }
+    .cell.hidden span { visibility: hidden; }
+    .cell.correct { background: #22C55E; border-color: #22C55E; }
+    .cell.wrong { background: #EF4444; border-color: #EF4444; }
+    .start-screen, .result-screen {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #0D1321;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      z-index: 100;
+      padding: 20px;
+      text-align: center;
+    }
+    .start-screen h1 { font-size: 28px; margin-bottom: 15px; }
+    .start-screen p { color: #8B93A8; font-size: 16px; margin-bottom: 20px; line-height: 1.5; }
+    .result-screen h2 { font-size: 24px; margin-bottom: 10px; }
+    .result-screen .score { color: #14B8A6; font-size: 48px; font-weight: bold; margin: 10px 0; }
+    .result-screen p { color: #8B93A8; font-size: 16px; }
+    .btn {
+      padding: 14px 32px;
+      background: #14B8A6;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 18px;
+      cursor: pointer;
+      margin-top: 20px;
+    }
+    .btn:active { background: #0D9488; }
+    .hidden { display: none !important; }
+    .pause-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(13,19,33,0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 32px;
+      z-index: 100;
+    }
+    .pause-overlay.visible { display: flex; }
+  </style>
+</head>
+<body>
+  <div class="start-screen" id="startScreen">
+    <h1>Chimp Memory Test</h1>
+    <p>Numbers will flash briefly.<br>Tap them in order: 1, 2, 3...</p>
+    <p>How far can you go?</p>
+    <button class="btn" id="startBtn">Start Test</button>
+  </div>
+
+  <div class="container hidden" id="gameContainer">
+    <div class="header">
+      <h2>Remember the sequence</h2>
+      <div class="level">Level <span id="levelNum">4</span></div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="result-screen hidden" id="resultScreen">
+    <h2>Game Over</h2>
+    <div class="score"><span id="finalScore">4</span></div>
+    <p>Numbers remembered</p>
+    <button class="btn" id="retryBtn">Try Again</button>
+  </div>
+
+  <div class="pause-overlay" id="pauseOverlay">PAUSED</div>
+
+  <script>
+    const startScreen = document.getElementById('startScreen');
+    const gameContainer = document.getElementById('gameContainer');
+    const resultScreen = document.getElementById('resultScreen');
+    const grid = document.getElementById('grid');
+    const levelNum = document.getElementById('levelNum');
+    const finalScore = document.getElementById('finalScore');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+
+    let level = 4;
+    let numbers = [];
+    let currentIndex = 0;
+    let numbersHidden = false;
+    let gameActive = false;
+
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+
+    function generateLevel() {
+      const gridSize = level <= 6 ? 4 : level <= 10 ? 5 : 6;
+      grid.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+
+      const totalCells = gridSize * gridSize;
+      const positions = shuffle([...Array(totalCells).keys()]);
+      numbers = positions.slice(0, level).map((pos, i) => ({ pos, num: i + 1 }));
+
+      grid.innerHTML = '';
+      for (let i = 0; i < totalCells; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.pos = i;
+
+        const numObj = numbers.find(n => n.pos === i);
+        if (numObj) {
+          cell.classList.add('number');
+          cell.innerHTML = `<span>${numObj.num}</span>`;
+          cell.dataset.num = numObj.num;
+        }
+
+        cell.addEventListener('click', onCellClick);
+        grid.appendChild(cell);
+      }
+
+      currentIndex = 0;
+      numbersHidden = false;
+      gameActive = true;
+
+      // Hide numbers after delay
+      setTimeout(() => {
+        if (!gameActive) return;
+        document.querySelectorAll('.cell.number').forEach(cell => {
+          cell.classList.add('hidden');
+        });
+        numbersHidden = true;
+      }, Math.max(2000 - level * 100, 800));
+    }
+
+    function onCellClick(e) {
+      if (!gameActive || window.GameSDK?.isPaused()) return;
+
+      const cell = e.currentTarget;
+      const num = parseInt(cell.dataset.num);
+
+      if (!num) return; // Empty cell
+
+      const expected = currentIndex + 1;
+
+      if (num === expected) {
+        // Correct!
+        cell.classList.remove('number', 'hidden');
+        cell.classList.add('correct');
+        cell.innerHTML = `<span>${num}</span>`;
+        currentIndex++;
+
+        if (currentIndex === level) {
+          // Level complete
+          gameActive = false;
+          level++;
+          levelNum.textContent = level;
+          if (window.GameSDK) window.GameSDK.setScore(level - 1);
+
+          setTimeout(() => {
+            resetGrid();
+            generateLevel();
+          }, 500);
+        }
+      } else {
+        // Wrong!
+        cell.classList.add('wrong');
+        gameActive = false;
+
+        // Show all numbers
+        document.querySelectorAll('.cell.number, .cell.hidden').forEach(c => {
+          c.classList.remove('hidden');
+          c.classList.add('number');
+        });
+
+        const score = level - 1;
+        if (window.GameSDK) {
+          window.GameSDK.setScore(score);
+          setTimeout(() => {
+            showResult(score);
+            window.GameSDK.gameOver(score >= 7 ? 'completed' : 'failed', { level: score });
+          }, 1000);
+        } else {
+          setTimeout(() => showResult(score), 1000);
+        }
+      }
+    }
+
+    function resetGrid() {
+      grid.innerHTML = '';
+    }
+
+    function showResult(score) {
+      gameContainer.classList.add('hidden');
+      resultScreen.classList.remove('hidden');
+      finalScore.textContent = score;
+    }
+
+    function startGame() {
+      level = 4;
+      levelNum.textContent = level;
+      startScreen.classList.add('hidden');
+      resultScreen.classList.add('hidden');
+      gameContainer.classList.remove('hidden');
+      generateLevel();
+      if (window.GameSDK) window.GameSDK.setScore(0);
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('retryBtn').addEventListener('click', startGame);
+
+    // SDK integration
+    window.addEventListener('gamesdk:pause', () => pauseOverlay.classList.add('visible'));
+    window.addEventListener('gamesdk:resume', () => pauseOverlay.classList.remove('visible'));
+
+    // Initialize SDK
+    if (window.GameSDK) window.GameSDK.init();
+  </script>
+</body>
+</html>
